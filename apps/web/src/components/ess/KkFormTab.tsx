@@ -124,7 +124,7 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
             value={noKk}
             onChange={(e) => setNoKk(e.target.value.replace(/\D/g, '').slice(0, 16))}
             placeholder="Contoh: 1371051203190004"
-            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
           />
           {noKk.length > 0 && !isNoKkValid && (
             <p className="mt-1 text-xs text-red-600">
@@ -145,7 +145,7 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
             value={namaKepalaKeluarga}
             onChange={(e) => setNamaKepalaKeluarga(e.target.value)}
             placeholder="Sesuai Kartu Keluarga"
-            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
           />
         </div>
 
@@ -161,7 +161,7 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
             value={alamatKk}
             onChange={(e) => setAlamatKk(e.target.value)}
             placeholder="Jl. Khatib Sulaiman No. 12, RT 01/RW 02"
-            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
           />
         </div>
 
@@ -177,7 +177,7 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
             value={kelurahanKecamatan}
             onChange={(e) => setKelurahanKecamatan(e.target.value)}
             placeholder="Contoh: Padang Utara"
-            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
           />
         </div>
 
@@ -193,7 +193,7 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
             value={kotaProvinsi}
             onChange={(e) => setKotaProvinsi(e.target.value)}
             placeholder="Contoh: Padang, Sumatera Barat"
-            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
           />
         </div>
 
@@ -207,7 +207,7 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
             required
             value={tanggalTerbitKk}
             onChange={(e) => setTanggalTerbitKk(e.target.value)}
-            className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
           />
         </div>
 
@@ -215,7 +215,7 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#0D655E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
           >
             <Save className="h-4 w-4" aria-hidden="true" />
             <span>{submitting ? 'Menyimpan...' : 'Simpan Data KK'}</span>

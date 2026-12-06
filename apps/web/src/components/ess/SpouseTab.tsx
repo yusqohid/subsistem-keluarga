@@ -144,7 +144,7 @@ export function SpouseTab({
             setSuccessMessage(null);
             setShowForm((prev) => !prev);
           }}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-[#0D655E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
         >
           {showForm ? (
             <>
@@ -211,7 +211,7 @@ export function SpouseTab({
               value={nikPasangan}
               onChange={(e) => setNikPasangan(e.target.value.replace(/\D/g, '').slice(0, 16))}
               placeholder="16 digit NIK"
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
             />
             {nikPasangan.length > 0 && !isNikValid && (
               <p className="mt-1 text-xs text-red-600">
@@ -231,7 +231,7 @@ export function SpouseTab({
               maxLength={100}
               value={namaLengkap}
               onChange={(e) => setNamaLengkap(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
             />
           </div>
 
@@ -243,7 +243,7 @@ export function SpouseTab({
               id="spouse-hubungan"
               value={statusHubungan}
               onChange={(e) => setStatusHubungan(e.target.value as HubunganPasangan)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
             >
               <option value={HubunganPasangan.Istri}>Istri</option>
               <option value={HubunganPasangan.Suami}>Suami</option>
@@ -258,7 +258,7 @@ export function SpouseTab({
               id="spouse-gender"
               value={jenisKelamin}
               onChange={(e) => setJenisKelamin(e.target.value as Gender)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
             >
               <option value={Gender.P}>Perempuan (P)</option>
               <option value={Gender.L}>Laki-laki (L)</option>
@@ -277,7 +277,7 @@ export function SpouseTab({
               value={tempatTanggalLahir}
               onChange={(e) => setTempatTanggalLahir(e.target.value)}
               placeholder="Contoh: Padang, 1995-08-14"
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
             />
           </div>
 
@@ -289,7 +289,7 @@ export function SpouseTab({
               id="spouse-goldar"
               value={golonganDarah}
               onChange={(e) => setGolonganDarah(e.target.value as GolonganDarah)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
             >
               {Object.values(GolonganDarah).map((gd) => (
                 <option key={gd} value={gd}>
@@ -311,7 +311,7 @@ export function SpouseTab({
               value={noBukuNikah}
               onChange={(e) => setNoBukuNikah(e.target.value)}
               placeholder="Contoh: 0241/032/VII/2019"
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
             />
           </div>
 
@@ -325,7 +325,7 @@ export function SpouseTab({
               required
               value={tanggalMenikah}
               onChange={(e) => setTanggalMenikah(e.target.value)}
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
             />
           </div>
 
@@ -340,7 +340,7 @@ export function SpouseTab({
               value={pekerjaan}
               onChange={(e) => setPekerjaan(e.target.value)}
               placeholder="Contoh: Ibu Rumah Tangga / Guru"
-              className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
             />
           </div>
 
@@ -351,14 +351,14 @@ export function SpouseTab({
                 resetForm();
                 setShowForm(false);
               }}
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+              className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
+              className="min-h-11 rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-medium text-white hover:bg-[#0D655E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:opacity-60"
             >
               {submitting ? 'Menyimpan...' : 'Simpan Pasangan'}
             </button>
@@ -418,7 +418,7 @@ export function SpouseTab({
                   <button
                     type="button"
                     onClick={() => startEdit(spouse)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
                   >
                     <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Edit</span>
@@ -426,7 +426,7 @@ export function SpouseTab({
                   <button
                     type="button"
                     onClick={() => onReportEvent(spouse)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
                   >
                     <Flag className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Laporkan Peristiwa</span>

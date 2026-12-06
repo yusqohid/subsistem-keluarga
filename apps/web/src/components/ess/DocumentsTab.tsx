@@ -207,7 +207,7 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
             id="doc-jenis"
             value={jenisDokumen}
             onChange={(e) => setJenisDokumen(e.target.value as JenisDokumen)}
-            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
           >
             {Object.values(JenisDokumen).map((jd) => (
               <option key={jd} value={jd}>
@@ -229,7 +229,7 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
             value={nomorDokumen}
             onChange={(e) => setNomorDokumen(e.target.value)}
             placeholder="Nomor KK / Akta / Buku Nikah"
-            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-1 focus:ring-slate-900"
+            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
           />
         </div>
 
@@ -242,7 +242,7 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
             type="file"
             accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
             onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
-            className="mt-1 block w-full text-xs text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-slate-800"
+            className="mt-1 block min-h-11 w-full rounded-lg text-xs text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] file:mr-3 file:min-h-11 file:rounded-lg file:border-0 file:bg-[#0F766E] file:px-3 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-[#0D655E]"
           />
         </div>
 
@@ -250,7 +250,7 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
           <button
             type="submit"
             disabled={uploading || !selectedFile}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#0D655E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
           >
             <Upload className="h-4 w-4" aria-hidden="true" />
             <span>{uploading ? 'Mengunggah...' : 'Unggah Dokumen'}</span>
@@ -301,7 +301,7 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
                 <button
                   type="button"
                   onClick={() => void openPreview(doc)}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
                 >
                   <Eye className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Pratinjau</span>
@@ -323,7 +323,7 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
             <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">
-                  {previewDoc.jenisDokumen} — {previewDoc.nomorDokumen}
+                  {previewDoc.jenisDokumen} - {previewDoc.nomorDokumen}
                 </h3>
                 <p className="text-xs text-slate-500">Pratinjau terautentikasi (MinIO Vault)</p>
               </div>
@@ -331,7 +331,7 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
                 type="button"
                 onClick={closePreview}
                 aria-label="Tutup pratinjau"
-                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
               </button>

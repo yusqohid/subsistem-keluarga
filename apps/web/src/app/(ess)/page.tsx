@@ -130,7 +130,7 @@ export default function EssPortalPage() {
               type="button"
               onClick={() => openEventModal()}
               disabled={!profile || (profile.dataPasangan.length === 0 && profile.dataAnak.length === 0)}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
+              className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-medium text-amber-900 transition-colors hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none"
             >
               <Flag className="h-4 w-4" aria-hidden="true" />
               <span>Laporkan Peristiwa</span>
@@ -139,7 +139,7 @@ export default function EssPortalPage() {
               type="button"
               onClick={() => void handleSubmitToHrd()}
               disabled={submittingToHrd || !profile}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
+              className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#0D655E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:cursor-not-allowed disabled:opacity-60 sm:flex-none"
             >
               <Send className="h-4 w-4" aria-hidden="true" />
               <span>{submittingToHrd ? 'Mengirim...' : 'Kirim ke HRD'}</span>
@@ -239,7 +239,8 @@ export default function EssPortalPage() {
               </dl>
             </section>
 
-            <nav
+            <div
+              role="tablist"
               aria-label="Formulir ESS Bertab"
               className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"
             >
@@ -250,11 +251,13 @@ export default function EssPortalPage() {
                   <button
                     key={tab.id}
                     type="button"
+                    role="tab"
+                    aria-selected={isActive}
                     onClick={() => setActiveTab(tab.id)}
                     className={cn(
-                      'inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2.5 text-xs font-medium transition-colors sm:justify-start sm:text-sm',
+                      'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-3.5 py-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] sm:justify-start sm:text-sm',
                       isActive
-                        ? 'bg-slate-900 text-white shadow-xs'
+                        ? 'bg-[#0F766E] text-white shadow-xs'
                         : 'bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100',
                     )}
                   >
@@ -263,7 +266,7 @@ export default function EssPortalPage() {
                   </button>
                 );
               })}
-            </nav>
+            </div>
 
             <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:p-6">
               {activeTab === 'kk' && (
