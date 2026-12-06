@@ -31,6 +31,60 @@ services:
     volumes:
       - minio_data:/data
 
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: ptabc_keluarga_api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ptabc_admin}:${POSTGRES_PASSWORD:-changeme_local_dev_only}@postgres:5432/${POSTGRES_DB:-subsistem_keluarga}?schema=public
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: 9000
+      MINIO_USE_SSL: "false"
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-changeme_minio_dev_only}
+      MINIO_BUCKET_NAME: ${MINIO_BUCKET_NAME:-dokumen-keluarga}
+      API_PORT: 3001
+      JWT_SECRET: ${JWT_SECRET:-changeme_jwt_secret_dev_only_min_32_chars}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
+      SERVICE_TOKEN_KEPEGAWAIAN: ${SERVICE_TOKEN_KEPEGAWAIAN:-changeme_service_token_kepegawaian}
+      SERVICE_TOKEN_PENGGAJIAN: ${SERVICE_TOKEN_PENGGAJIAN:-changeme_service_token_penggajian}
+    ports:
+      - "3001:3001"
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
+    container_name: ptabc_keluarga_web
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-/api/v1}
+    ports:
+      - "3000:3000"
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: ptabc_keluarga_nginx
+    restart: unless-stopped
+    depends_on:
+      - api
+      - web
+    ports:
+      - "80:80"
+    volumes:
+      - ./infra/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+
 volumes:
   pg_data:
   minio_data:
