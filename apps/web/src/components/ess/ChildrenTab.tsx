@@ -8,8 +8,14 @@ import {
   StatusAnak,
 } from '@pt-abc/shared';
 import { AlertCircle, CheckCircle2, Edit3, Flag, Plus, X } from 'lucide-react';
+import {
+  StatusBadge,
+  StatusTone,
+  getVerificationTone,
+} from '@/components/ui/StatusBadge';
+import { useToast } from '@/components/ui/ToastProvider';
 import { ApiError, apiFetch } from '@/lib/api';
-import { cn, formatDateId, toDateInputValue } from '@/lib/utils';
+import { formatDateId, toDateInputValue } from '@/lib/utils';
 import { EssAnak } from './types';
 
 interface ChildrenTabProps {
@@ -19,29 +25,19 @@ interface ChildrenTabProps {
   onReportEvent: (child: EssAnak) => void;
 }
 
-interface PriorityBadgeInfo {
+function getChildPriorityBadge(child: EssAnak): {
   label: string;
-  className: string;
-}
-
-function getChildPriorityBadge(child: EssAnak): PriorityBadgeInfo {
+  tone: StatusTone;
+  dot?: boolean;
+} {
   if (child.berhakTunjAnak && child.urutanPrioritas === 1) {
-    return {
-      label: 'Prioritas 1',
-      className: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-    };
+    return { label: 'Prioritas 1 (Berhak)', tone: 'success' };
   }
   if (child.berhakTunjAnak && child.urutanPrioritas === 2) {
-    return {
-      label: 'Prioritas 2',
-      className: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-    };
+    return { label: 'Prioritas 2 (Berhak)', tone: 'success' };
   }
   if (!child.berhakTunjAnak && child.urutanPrioritas !== null && child.urutanPrioritas >= 3) {
-    return {
-      label: 'Cadangan',
-      className: 'border-blue-200 bg-blue-50 text-blue-700',
-    };
+    return { label: `Cadangan (Urutan ${child.urutanPrioritas})`, tone: 'info' };
   }
   if (
     child.statusHidup === 'Wafat' ||
@@ -49,14 +45,11 @@ function getChildPriorityBadge(child: EssAnak): PriorityBadgeInfo {
     child.statusVerifikasi === 'Diarsipkan' ||
     (child.statusVerifikasi === 'Terverifikasi' && !child.berhakTunjAnak)
   ) {
-    return {
-      label: 'Gugur',
-      className: 'border-red-200 bg-red-50 text-red-700',
-    };
+    return { label: 'Gugur', tone: 'danger', dot: true };
   }
   return {
     label: child.statusVerifikasi || 'Pending',
-    className: 'border-amber-200 bg-amber-50 text-amber-800',
+    tone: 'warning',
   };
 }
 
@@ -66,6 +59,7 @@ export function ChildrenTab({
   onSuccess,
   onReportEvent,
 }: ChildrenTabProps) {
+  const { showToast } = useToast();
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
 
@@ -134,8 +128,10 @@ export function ChildrenTab({
 
     setSubmitting(true);
     try {
-      await apiFetch('/ess/children', {
-        method: 'POST',
+      const endpoint = editingId ? `/ess/children/${editingId}` : '/ess/children';
+      const method = editingId ? 'PUT' : 'POST';
+      await apiFetch(endpoint, {
+        method,
         body: JSON.stringify({
           nik_anak: trimmedNik,
           nama_lengkap: namaLengkap.trim(),
@@ -149,11 +145,11 @@ export function ChildrenTab({
           status_pendidikan: statusPendidikan.trim() || undefined,
         }),
       });
-      setSuccessMessage(
-        editingId
-          ? 'Pembaruan data anak diajukan sebagai Draft untuk verifikasi HRD.'
-          : 'Data anak berhasil ditambahkan sebagai Draft.',
-      );
+      const msg = editingId
+        ? 'Pembaruan data anak diajukan sebagai Draft untuk verifikasi HRD.'
+        : 'Data anak berhasil ditambahkan sebagai Draft.';
+      setSuccessMessage(msg);
+      showToast(msg, 'success');
       resetForm();
       setShowForm(false);
       await onSuccess();
@@ -174,9 +170,9 @@ export function ChildrenTab({
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">3. Data Anak</h2>
-          <p className="text-sm text-slate-600">
-            Status prioritas tunjangan anak (Prioritas 1, Prioritas 2, Cadangan, atau Gugur) ditentukan oleh sistem.
+          <h2 className="text-[14.5px] font-semibold text-[#111827]">3. Data Anak</h2>
+          <p className="text-[12.5px] text-[#6B7280]">
+            Prioritas kuota maksimal 2 anak (Prioritas 1, Prioritas 2, Cadangan, atau Gugur) dievaluasi otomatis oleh sistem.
           </p>
         </div>
         <button
@@ -188,16 +184,16 @@ export function ChildrenTab({
             setSuccessMessage(null);
             setShowForm((prev) => !prev);
           }}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-[#0D655E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#111827] px-3.5 py-2 text-[13px] font-medium text-white transition-colors hover:bg-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] disabled:opacity-50 sm:w-auto"
         >
           {showForm ? (
             <>
-              <X className="h-4 w-4" aria-hidden="true" />
+              <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               <span>Tutup Formulir</span>
             </>
           ) : (
             <>
-              <Plus className="h-4 w-4" aria-hidden="true" />
+              <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               <span>Tambah Anak</span>
             </>
           )}
@@ -205,8 +201,8 @@ export function ChildrenTab({
       </div>
 
       {!hasActiveKk && (
-        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <div className="flex items-start gap-2.5 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] p-3.5 text-[12.5px] font-medium text-[#9A3412]">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span>Lengkapi dan simpan Kartu Keluarga aktif terlebih dahulu sebelum menambah anak.</span>
         </div>
       )}
@@ -214,9 +210,9 @@ export function ChildrenTab({
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          className="flex items-start gap-2 rounded-xl border border-[#FCA5A5] bg-[#FEE2E2] p-3 text-[12.5px] font-medium text-[#991B1B]"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span>{errorMessage}</span>
         </div>
       )}
@@ -224,9 +220,9 @@ export function ChildrenTab({
       {successMessage && (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
+          className="flex items-start gap-2 rounded-xl border border-[#86EFAC] bg-[#DCFCE7] p-3 text-[12.5px] font-medium text-[#166534]"
         >
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span>{successMessage}</span>
         </div>
       )}
@@ -234,17 +230,17 @@ export function ChildrenTab({
       {showForm && (
         <form
           onSubmit={handleSubmit}
-          className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2"
+          className="grid grid-cols-1 gap-4 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4 sm:grid-cols-2"
         >
           <div className="sm:col-span-2">
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="text-[13.5px] font-semibold text-[#111827]">
               {editingId ? 'Ajukan Perubahan Data Anak' : 'Tambah Data Anak Baru'}
             </h3>
           </div>
 
           <div>
-            <label htmlFor="child-nik" className="block text-sm font-medium text-slate-700">
-              NIK Anak (16 Digit) <span className="text-red-600">*</span>
+            <label htmlFor="child-nik" className="block text-[12px] font-medium text-[#374151]">
+              NIK Anak (16 Digit) <span className="text-[#991B1B]">*</span>
             </label>
             <input
               id="child-nik"
@@ -255,18 +251,18 @@ export function ChildrenTab({
               value={nikAnak}
               onChange={(e) => setNikAnak(e.target.value.replace(/\D/g, '').slice(0, 16))}
               placeholder="16 digit NIK anak"
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 font-mono text-[13px] tabular-nums text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             />
             {nikAnak.length > 0 && !isNikValid && (
-              <p className="mt-1 text-xs text-red-600">
+              <p className="mt-1 text-[11.5px] font-medium text-[#991B1B]">
                 NIK harus tepat 16 digit ({nikAnak.length}/16).
               </p>
             )}
           </div>
 
           <div>
-            <label htmlFor="child-nama" className="block text-sm font-medium text-slate-700">
-              Nama Lengkap <span className="text-red-600">*</span>
+            <label htmlFor="child-nama" className="block text-[12px] font-medium text-[#374151]">
+              Nama Lengkap <span className="text-[#991B1B]">*</span>
             </label>
             <input
               id="child-nama"
@@ -275,19 +271,19 @@ export function ChildrenTab({
               maxLength={100}
               value={namaLengkap}
               onChange={(e) => setNamaLengkap(e.target.value)}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             />
           </div>
 
           <div>
-            <label htmlFor="child-gender" className="block text-sm font-medium text-slate-700">
-              Jenis Kelamin <span className="text-red-600">*</span>
+            <label htmlFor="child-gender" className="block text-[12px] font-medium text-[#374151]">
+              Jenis Kelamin <span className="text-[#991B1B]">*</span>
             </label>
             <select
               id="child-gender"
               value={jenisKelamin}
               onChange={(e) => setJenisKelamin(e.target.value as Gender)}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             >
               <option value={Gender.L}>Laki-laki (L)</option>
               <option value={Gender.P}>Perempuan (P)</option>
@@ -295,8 +291,8 @@ export function ChildrenTab({
           </div>
 
           <div>
-            <label htmlFor="child-anak-ke" className="block text-sm font-medium text-slate-700">
-              Anak Ke- <span className="text-red-600">*</span>
+            <label htmlFor="child-anak-ke" className="block text-[12px] font-medium text-[#374151]">
+              Anak Ke- <span className="text-[#991B1B]">*</span>
             </label>
             <input
               id="child-anak-ke"
@@ -305,13 +301,13 @@ export function ChildrenTab({
               required
               value={anakKe}
               onChange={(e) => setAnakKe(e.target.value)}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] tabular-nums text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             />
           </div>
 
           <div>
-            <label htmlFor="child-tempat" className="block text-sm font-medium text-slate-700">
-              Tempat Lahir <span className="text-red-600">*</span>
+            <label htmlFor="child-tempat" className="block text-[12px] font-medium text-[#374151]">
+              Tempat Lahir <span className="text-[#991B1B]">*</span>
             </label>
             <input
               id="child-tempat"
@@ -321,13 +317,13 @@ export function ChildrenTab({
               value={tempatLahir}
               onChange={(e) => setTempatLahir(e.target.value)}
               placeholder="Contoh: Padang"
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             />
           </div>
 
           <div>
-            <label htmlFor="child-tgl" className="block text-sm font-medium text-slate-700">
-              Tanggal Lahir <span className="text-red-600">*</span>
+            <label htmlFor="child-tgl" className="block text-[12px] font-medium text-[#374151]">
+              Tanggal Lahir <span className="text-[#991B1B]">*</span>
             </label>
             <input
               id="child-tgl"
@@ -335,19 +331,19 @@ export function ChildrenTab({
               required
               value={tanggalLahir}
               onChange={(e) => setTanggalLahir(e.target.value)}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] tabular-nums text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             />
           </div>
 
           <div>
-            <label htmlFor="child-goldar" className="block text-sm font-medium text-slate-700">
-              Golongan Darah <span className="text-red-600">*</span>
+            <label htmlFor="child-goldar" className="block text-[12px] font-medium text-[#374151]">
+              Golongan Darah <span className="text-[#991B1B]">*</span>
             </label>
             <select
               id="child-goldar"
               value={golonganDarah}
               onChange={(e) => setGolonganDarah(e.target.value as GolonganDarah)}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             >
               {Object.values(GolonganDarah).map((gd) => (
                 <option key={gd} value={gd}>
@@ -358,14 +354,14 @@ export function ChildrenTab({
           </div>
 
           <div>
-            <label htmlFor="child-status" className="block text-sm font-medium text-slate-700">
-              Status Anak <span className="text-red-600">*</span>
+            <label htmlFor="child-status" className="block text-[12px] font-medium text-[#374151]">
+              Status Anak <span className="text-[#991B1B]">*</span>
             </label>
             <select
               id="child-status"
               value={statusAnak}
               onChange={(e) => setStatusAnak(e.target.value as StatusAnak)}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             >
               {Object.values(StatusAnak).map((sa) => (
                 <option key={sa} value={sa}>
@@ -376,8 +372,8 @@ export function ChildrenTab({
           </div>
 
           <div>
-            <label htmlFor="child-akta" className="block text-sm font-medium text-slate-700">
-              Nomor Akta Lahir <span className="text-red-600">*</span>
+            <label htmlFor="child-akta" className="block text-[12px] font-medium text-[#374151]">
+              Nomor Akta Lahir <span className="text-[#991B1B]">*</span>
             </label>
             <input
               id="child-akta"
@@ -387,14 +383,17 @@ export function ChildrenTab({
               value={noAktaLahir}
               onChange={(e) => setNoAktaLahir(e.target.value)}
               placeholder="Contoh: 1371-LU-01032020-0012"
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 font-mono text-[13px] text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             />
           </div>
 
           <div>
-            <label htmlFor="child-pendidikan" className="block text-sm font-medium text-slate-700">
-              Status Pendidikan (Opsional)
-            </label>
+            <div className="flex items-center justify-between">
+              <label htmlFor="child-pendidikan" className="block text-[12px] font-medium text-[#374151]">
+                Status Pendidikan
+              </label>
+              <span className="text-[11px] font-medium text-[#6B7280]">Opsional</span>
+            </div>
             <input
               id="child-pendidikan"
               type="text"
@@ -402,25 +401,25 @@ export function ChildrenTab({
               value={statusPendidikan}
               onChange={(e) => setStatusPendidikan(e.target.value)}
               placeholder="Contoh: SD / SMP / SMA"
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             />
           </div>
 
-          <div className="flex justify-end gap-2 sm:col-span-2">
+          <div className="flex justify-end gap-2 pt-2 sm:col-span-2">
             <button
               type="button"
               onClick={() => {
                 resetForm();
                 setShowForm(false);
               }}
-              className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="min-h-11 rounded-lg border border-[#E5E7EB] bg-white px-4 py-2 text-[13px] font-medium text-[#374151] hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="min-h-11 rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-medium text-white hover:bg-[#0D655E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:opacity-60"
+              className="min-h-11 rounded-lg bg-[#111827] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] disabled:opacity-60"
             >
               {submitting ? 'Menyimpan...' : 'Simpan Anak'}
             </button>
@@ -429,44 +428,49 @@ export function ChildrenTab({
       )}
 
       {childrenList.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">
-          Belum ada data anak tercatat.
+        <div className="rounded-xl border border-dashed border-[#D1D5DB] bg-[#F9FAFB] p-6 text-center text-[13px] text-[#4B5563]">
+          Belum ada data anak tercatat. Gunakan tombol Tambah Anak untuk mendaftarkan anak kandung, tiri, atau angkat.
         </div>
       ) : (
         <div className="space-y-3">
           {childrenList.map((child) => {
             const badge = getChildPriorityBadge(child);
+            const canEdit =
+              child.statusVerifikasi === 'Draft' ||
+              child.statusVerifikasi === 'Perlu Revisi';
             return (
               <div
                 key={child.idAnak}
-                className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
+                className="rounded-xl border border-[#E5E7EB] bg-white p-4"
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                  <div className="space-y-1">
+                  <div className="space-y-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="text-sm font-semibold text-slate-900">
+                      <h3 className="text-[14px] font-semibold text-[#111827]">
                         {child.namaLengkap}
                       </h3>
-                      <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700">
+                      <StatusBadge tone="neutral">
                         Anak ke-{child.anakKe} ({child.statusAnak})
-                      </span>
-                      <span
-                        className={cn(
-                          'rounded-md border px-2 py-0.5 text-xs font-semibold',
-                          badge.className,
-                        )}
-                      >
+                      </StatusBadge>
+                      <StatusBadge tone={badge.tone} dot={badge.dot}>
                         {badge.label}
-                      </span>
-                      <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-600">
+                      </StatusBadge>
+                      <StatusBadge tone={getVerificationTone(child.statusVerifikasi)}>
                         Verifikasi: {child.statusVerifikasi}
-                      </span>
+                      </StatusBadge>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-x-6 gap-y-1 text-xs text-slate-600 sm:grid-cols-2 lg:grid-cols-3">
-                      <p>NIK: <span className="font-mono text-slate-800">{child.nikAnak}</span></p>
-                      <p>Tgl Lahir: {child.tempatLahir}, {formatDateId(child.tanggalLahir)}</p>
-                      <p>No. Akta: {child.noAktaLahir}</p>
+                    <div className="grid grid-cols-1 gap-x-6 gap-y-1 text-[12px] text-[#4B5563] sm:grid-cols-2 lg:grid-cols-3">
+                      <p>
+                        NIK:{' '}
+                        <span className="font-mono font-medium tabular-nums text-[#111827]">
+                          {child.nikAnak}
+                        </span>
+                      </p>
+                      <p className="tabular-nums">
+                        Lahir: {child.tempatLahir}, {formatDateId(child.tanggalLahir)}
+                      </p>
+                      <p className="font-mono text-[11.5px]">No. Akta: {child.noAktaLahir}</p>
                       <p>Gol. Darah: {child.golonganDarah}</p>
                       <p>Status Nikah: {child.statusPernikahan}</p>
                       <p>Status Hidup: {child.statusHidup}</p>
@@ -474,20 +478,22 @@ export function ChildrenTab({
                   </div>
 
                   <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => startEdit(child)}
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Edit</span>
-                    </button>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => startEdit(child)}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-[12.5px] font-medium text-[#111827] hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Edit</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => onReportEvent(child)}
-                      className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#FDBA74] bg-[#FFEDD5] px-3 py-1.5 text-[12.5px] font-medium text-[#9A3412] hover:bg-[#FED7AA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
                     >
-                      <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Flag className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                       <span>Laporkan Peristiwa</span>
                     </button>
                   </div>

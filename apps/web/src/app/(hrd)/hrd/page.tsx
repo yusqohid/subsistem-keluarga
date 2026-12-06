@@ -1,33 +1,67 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { UserRole } from '@pt-abc/shared';
 import {
   AlertCircle,
+  ArrowUpRight,
+  Baby,
   Clock,
   FileSpreadsheet,
+  HeartHandshake,
   History,
+  Inbox,
+  Play,
   RefreshCw,
   ShieldCheck,
   UserPlus,
+  Users,
 } from 'lucide-react';
-import { AppShell } from '@/components/AppShell';
+import {
+  AppShell,
+  CommandItem,
+  NotificationPreviewItem,
+} from '@/components/AppShell';
 import { AuditLogTable } from '@/components/hrd/AuditLogTable';
 import { H90WarningTable } from '@/components/hrd/H90WarningTable';
 import { RecapExportPanel } from '@/components/hrd/RecapExportPanel';
 import { SideBySideReview } from '@/components/hrd/SideBySideReview';
 import { HrdDashboardResponse } from '@/components/hrd/types';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { useToast } from '@/components/ui/ToastProvider';
 import { ApiError, apiFetch, getCurrentUser } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 type HrdTabId = 'verifikasi' | 'h90' | 'rekap' | 'audit';
 
-export default function HrdDashboardPage() {
+function HrdDashboardContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { showToast } = useToast();
+
   const [role, setRole] = useState<UserRole | null>(null);
+  const [username, setUsername] = useState<string>('');
   const [activeTab, setActiveTab] = useState<HrdTabId>('verifikasi');
   const [dashboard, setDashboard] = useState<HrdDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [evaluating, setEvaluating] = useState(false);
+
+  const tabParam = searchParams.get('tab') as HrdTabId | null;
+
+  useEffect(() => {
+    if (!tabParam) {
+      return;
+    }
+    if (['verifikasi', 'h90', 'rekap', 'audit'].includes(tabParam)) {
+      if (role === UserRole.PIMPINAN && tabParam === 'verifikasi') {
+        setActiveTab('h90');
+      } else {
+        setActiveTab(tabParam);
+      }
+    }
+  }, [tabParam, role]);
 
   const loadDashboard = useCallback(async () => {
     setError(null);
@@ -37,6 +71,7 @@ export default function HrdDashboardPage() {
         apiFetch<HrdDashboardResponse>('/hrd/dashboard'),
       ]);
       setRole(currentUser.role);
+      setUsername(currentUser.username);
       if (currentUser.role === UserRole.PIMPINAN) {
         setActiveTab((prev) => (prev === 'verifikasi' ? 'h90' : prev));
       }
@@ -57,6 +92,36 @@ export default function HrdDashboardPage() {
   }, [loadDashboard]);
 
   const isPimpinan = role === UserRole.PIMPINAN;
+
+  const selectTab = useCallback(
+    (tab: HrdTabId) => {
+      setActiveTab(tab);
+      router.replace(`/hrd?tab=${tab}`, { scroll: false });
+    },
+    [router],
+  );
+
+  async function handleEvaluateAll() {
+    if (isPimpinan) return;
+    setEvaluating(true);
+    try {
+      const res = await apiFetch<{ message?: string }>('/hrd/evaluate-all', {
+        method: 'POST',
+      });
+      showToast(
+        res?.message || 'Evaluasi kelayakan tunjangan seluruh pegawai selesai dijalankan.',
+        'success',
+      );
+      await loadDashboard();
+    } catch (err) {
+      showToast(
+        err instanceof ApiError ? err.message : 'Gagal menjalankan evaluasi massal.',
+        'error',
+      );
+    } finally {
+      setEvaluating(false);
+    }
+  }
 
   const tabs = useMemo(() => {
     const base: Array<{
@@ -97,42 +162,109 @@ export default function HrdDashboardPage() {
     return base;
   }, [isPimpinan, dashboard]);
 
+  const notifications = useMemo<NotificationPreviewItem[]>(() => {
+    if (!dashboard) return [];
+    const items: NotificationPreviewItem[] = [];
+    if (dashboard.kpi.antrean_verifikasi > 0 && !isPimpinan) {
+      items.push({
+        id: 'hrd-queue',
+        title: `${dashboard.kpi.antrean_verifikasi} berkas menunggu verifikasi`,
+        detail: 'Buka tab Antrean Verifikasi untuk pemeriksaan side-by-side.',
+        tone: 'warning',
+        href: '/hrd?tab=verifikasi',
+      });
+    }
+    if (dashboard.early_warning_h90.length > 0) {
+      items.push({
+        id: 'hrd-h90',
+        title: `${dashboard.early_warning_h90.length} anak dalam jendela H-90`,
+        detail: 'Akan mencapai usia 20 tahun dalam 90 hari ke depan.',
+        tone: 'danger',
+        href: '/hrd?tab=h90',
+      });
+    }
+    if (dashboard.pending_new_employees.length > 0) {
+      items.push({
+        id: 'hrd-pending',
+        title: `${dashboard.pending_new_employees.length} pegawai baru belum lengkap`,
+        detail: 'Status nikah awal Belum Terdata dan belum ada KK.',
+        tone: 'info',
+      });
+    }
+    return items;
+  }, [dashboard, isPimpinan]);
+
+  const commandItems = useMemo<CommandItem[]>(() => {
+    return tabs.map((tab) => ({
+      id: `cmd-hrd-${tab.id}`,
+      label: tab.label,
+      description: `Buka modul ${tab.label}`,
+      onSelect: () => selectTab(tab.id),
+    }));
+  }, [tabs, selectTab]);
+
+  const wifePercentage =
+    dashboard && dashboard.kpi.total_pegawai > 0
+      ? Math.round((dashboard.kpi.berhak_tunj_istri / dashboard.kpi.total_pegawai) * 100)
+      : null;
+
   return (
     <AppShell
       title="Dashboard & Verifikasi HRD"
       requireRoles={[UserRole.HRD, UserRole.PIMPINAN]}
+      queueCount={dashboard?.kpi.antrean_verifikasi}
+      notifications={notifications}
+      commandItems={commandItems}
     >
-      <div className="space-y-6">
-        <section className="flex flex-col gap-3 rounded-xl border border-stone-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="space-y-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-lg font-semibold text-[#1C1917] sm:text-xl">
-              Dashboard Operasional & Verifikasi Keluarga
+            <h1 className="text-[22px] leading-tight tracking-tight">
+              <span className="font-semibold text-[#111827]">
+                Dashboard Operasional &amp; Verifikasi
+              </span>
+              {username && (
+                <span className="font-normal text-[#6B7280]"> · {username}</span>
+              )}
             </h1>
-            <p className="text-sm text-stone-600">
+            <p className="mt-0.5 text-[13px] text-[#6B7280]">
               {isPimpinan
                 ? 'Mode Pimpinan (Baca Saja): Pantau peringatan dini H-90, rekap kelayakan, dan audit trail.'
                 : 'Verifikasi side-by-side dokumen legal, pantau peringatan dini H-90, dan ekspor rekap penggajian.'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => void loadDashboard()}
-            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-[#1C1917] hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
-          >
-            <RefreshCw className="h-4 w-4" aria-hidden="true" />
-            <span>Segarkan KPI</span>
-          </button>
-        </section>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void loadDashboard()}
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-[13px] font-medium text-[#111827] hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
+            >
+              <RefreshCw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              <span>Segarkan KPI</span>
+            </button>
+            {!isPimpinan && (
+              <button
+                type="button"
+                disabled={evaluating}
+                onClick={() => void handleEvaluateAll()}
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-[#111827] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] disabled:opacity-60"
+              >
+                <Play className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                <span>{evaluating ? 'Mengevaluasi...' : 'Evaluasi Massal'}</span>
+              </button>
+            )}
+          </div>
+        </div>
 
         {error && (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 p-4">
+          <div role="alert" className="rounded-xl border border-[#FCA5A5] bg-[#FEE2E2] p-4">
             <div className="flex items-start gap-3">
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-700" aria-hidden="true" />
+              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#991B1B]" strokeWidth={1.75} aria-hidden="true" />
               <div>
-                <p className="text-sm font-semibold text-rose-900">
+                <p className="text-[14px] font-semibold text-[#991B1B]">
                   Gagal Memuat KPI Dashboard
                 </p>
-                <p className="mt-1 text-sm text-rose-800">{error}</p>
+                <p className="mt-0.5 text-[13px] text-[#991B1B]">{error}</p>
               </div>
             </div>
           </div>
@@ -140,60 +272,133 @@ export default function HrdDashboardPage() {
 
         <section
           aria-label="Ringkasan KPI Kelayakan Tunjangan"
-          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+          className="grid grid-cols-2 divide-y divide-[#E5E7EB] overflow-hidden rounded-xl border border-[#E5E7EB] bg-white sm:grid-cols-3 sm:divide-x sm:divide-y-0 lg:grid-cols-5"
         >
-          <div className="rounded-xl border border-stone-200 bg-white p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-stone-600">
-              Total Pegawai Terdata
-            </p>
-            <p className="mt-2 text-2xl font-semibold text-[#1C1917]">
-              {loading ? '...' : (dashboard?.kpi.total_pegawai ?? 0)}
-            </p>
-          </div>
-          <div className="rounded-xl border border-stone-200 bg-white p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-stone-600">
-              Berhak Tunj. Istri
-            </p>
-            <p className="mt-2 text-2xl font-semibold text-emerald-800">
-              {loading ? '...' : (dashboard?.kpi.berhak_tunj_istri ?? 0)}
-            </p>
-          </div>
-          <div className="rounded-xl border border-stone-200 bg-white p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-stone-600">
-              Anak Berhak Tunjangan
-            </p>
-            <p className="mt-2 text-2xl font-semibold text-[#0F766E]">
-              {loading ? '...' : (dashboard?.kpi.anak_berhak ?? 0)}
-            </p>
-          </div>
-          <div className="rounded-xl border border-stone-200 bg-white p-4">
-            <p className="text-xs font-semibold uppercase tracking-wide text-stone-600">
-              Antrean Verifikasi
-            </p>
-            <p className="mt-2 text-2xl font-semibold text-amber-800">
-              {loading ? '...' : (dashboard?.kpi.antrean_verifikasi ?? 0)}
-            </p>
-          </div>
+          <button
+            type="button"
+            onClick={() => selectTab('rekap')}
+            className="group relative flex flex-col justify-between p-4 text-left transition-colors hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#111827]"
+          >
+            <div className="flex items-center justify-between text-[12px] text-[#4B5563]">
+              <span className="flex items-center gap-1.5">
+                <Users className="h-3.5 w-3.5 text-[#111827]" strokeWidth={1.75} aria-hidden="true" />
+                <span>Total Pegawai</span>
+              </span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#4B5563] opacity-0 transition-all duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" strokeWidth={1.75} aria-hidden="true" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-[26px] font-semibold leading-[1.15] tabular-nums text-[#111827]">
+                {loading ? '...' : (dashboard?.kpi.total_pegawai ?? 0).toLocaleString('id-ID')}
+              </span>
+              <span className="text-[11.5px] text-[#6B7280]">terdata</span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => selectTab('rekap')}
+            className="group relative flex flex-col justify-between p-4 text-left transition-colors hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#111827]"
+          >
+            <div className="flex items-center justify-between text-[12px] text-[#4B5563]">
+              <span className="flex items-center gap-1.5">
+                <HeartHandshake className="h-3.5 w-3.5 text-[#5B21B6]" strokeWidth={1.75} aria-hidden="true" />
+                <span>Berhak Tunj. Istri</span>
+              </span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#4B5563] opacity-0 transition-all duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" strokeWidth={1.75} aria-hidden="true" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-[26px] font-semibold leading-[1.15] tabular-nums text-[#111827]">
+                {loading ? '...' : (dashboard?.kpi.berhak_tunj_istri ?? 0).toLocaleString('id-ID')}
+              </span>
+              {wifePercentage !== null && (
+                <span className="tabular-nums text-[11.5px] font-medium text-[#166534]">
+                  {wifePercentage}%
+                </span>
+              )}
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => selectTab('rekap')}
+            className="group relative flex flex-col justify-between p-4 text-left transition-colors hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#111827]"
+          >
+            <div className="flex items-center justify-between text-[12px] text-[#4B5563]">
+              <span className="flex items-center gap-1.5">
+                <Baby className="h-3.5 w-3.5 text-[#1E40AF]" strokeWidth={1.75} aria-hidden="true" />
+                <span>Anak Berhak</span>
+              </span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#4B5563] opacity-0 transition-all duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" strokeWidth={1.75} aria-hidden="true" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-[26px] font-semibold leading-[1.15] tabular-nums text-[#111827]">
+                {loading ? '...' : (dashboard?.kpi.anak_berhak ?? 0).toLocaleString('id-ID')}
+              </span>
+              <span className="text-[11.5px] font-medium text-[#1E40AF]">&le; 2 anak</span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => selectTab(isPimpinan ? 'h90' : 'verifikasi')}
+            className="group relative flex flex-col justify-between p-4 text-left transition-colors hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#111827]"
+          >
+            <div className="flex items-center justify-between text-[12px] text-[#4B5563]">
+              <span className="flex items-center gap-1.5">
+                <Inbox className="h-3.5 w-3.5 text-[#9A3412]" strokeWidth={1.75} aria-hidden="true" />
+                <span>Antrean Verifikasi</span>
+              </span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#4B5563] opacity-0 transition-all duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" strokeWidth={1.75} aria-hidden="true" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-[26px] font-semibold leading-[1.15] tabular-nums text-[#111827]">
+                {loading ? '...' : (dashboard?.kpi.antrean_verifikasi ?? 0).toLocaleString('id-ID')}
+              </span>
+              <span className="text-[11.5px] font-medium text-[#9A3412]">
+                {(dashboard?.kpi.antrean_verifikasi ?? 0) > 0 ? 'Menunggu' : 'Tuntas'}
+              </span>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => selectTab('h90')}
+            className="group relative col-span-2 flex flex-col justify-between p-4 text-left transition-colors hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#111827] sm:col-span-1"
+          >
+            <div className="flex items-center justify-between text-[12px] text-[#4B5563]">
+              <span className="flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5 text-[#991B1B]" strokeWidth={1.75} aria-hidden="true" />
+                <span>H-90 Usia 20</span>
+              </span>
+              <ArrowUpRight className="h-3.5 w-3.5 text-[#4B5563] opacity-0 transition-all duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" strokeWidth={1.75} aria-hidden="true" />
+            </div>
+            <div className="mt-2 flex items-baseline gap-2">
+              <span className="text-[26px] font-semibold leading-[1.15] tabular-nums text-[#111827]">
+                {loading ? '...' : (dashboard?.early_warning_h90.length ?? 0).toLocaleString('id-ID')}
+              </span>
+              <span className="text-[11.5px] font-medium text-[#991B1B]">Batas usia</span>
+            </div>
+          </button>
         </section>
 
         {dashboard && dashboard.pending_new_employees.length > 0 && (
-          <section className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+          <section className="rounded-xl border border-[#FED7AA] bg-[#FFF7ED] p-4">
             <div className="flex items-start gap-3">
-              <UserPlus className="mt-0.5 h-5 w-5 shrink-0 text-amber-800" aria-hidden="true" />
+              <UserPlus className="mt-0.5 h-5 w-5 shrink-0 text-[#9A3412]" strokeWidth={1.75} aria-hidden="true" />
               <div className="min-w-0 flex-1">
-                <h2 className="text-sm font-semibold text-amber-950">
+                <h2 className="text-[13.5px] font-semibold text-[#9A3412]">
                   Pegawai Baru Berstatus Pending ({dashboard.pending_new_employees.length})
                 </h2>
-                <p className="mt-0.5 text-xs text-amber-900">
+                <p className="mt-0.5 text-[12px] text-[#9A3412]">
                   Pegawai berikut memiliki status nikah awal Belum Terdata dan belum melengkapi Kartu Keluarga.
                 </p>
-                <div className="mt-2 flex flex-wrap gap-2">
+                <div className="mt-2.5 flex flex-wrap gap-2">
                   {dashboard.pending_new_employees.map((emp) => (
                     <span
                       key={emp.idPegawai}
-                      className="rounded-md border border-amber-300 bg-white px-2.5 py-1 text-xs font-medium text-amber-950"
+                      className="rounded-lg border border-[#FDBA74] bg-white px-2.5 py-1 font-mono text-[11.5px] font-medium tabular-nums text-[#9A3412]"
                     >
-                      {emp.nip} : {emp.namaPegawai} ({emp.divisi})
+                      {emp.nip} · {emp.namaPegawai} ({emp.divisi})
                     </span>
                   ))}
                 </div>
@@ -205,7 +410,7 @@ export default function HrdDashboardPage() {
         <div
           role="tablist"
           aria-label="Menu Modul HRD"
-          className="flex flex-wrap gap-2 rounded-xl border border-stone-200 bg-white p-2"
+          className="inline-flex w-full flex-wrap gap-1 rounded-xl border border-[#E5E7EB] bg-[#F3F4F6] p-1 sm:w-auto"
         >
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -216,34 +421,30 @@ export default function HrdDashboardPage() {
                 type="button"
                 role="tab"
                 aria-selected={isActive}
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => selectTab(tab.id)}
                 className={cn(
-                  'inline-flex min-h-11 items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]',
+                  'inline-flex min-h-11 items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]',
                   isActive
-                    ? 'bg-[#0F766E] text-white'
-                    : 'text-stone-700 hover:bg-stone-100 hover:text-[#1C1917]',
+                    ? 'bg-white text-[#111827] shadow-[0_1px_2px_rgba(15,23,42,0.05)]'
+                    : 'text-[#4B5563] hover:bg-white/60 hover:text-[#111827]',
                 )}
               >
-                <Icon className="h-4 w-4" aria-hidden="true" />
+                <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                 <span>{tab.label}</span>
                 {typeof tab.badge === 'number' && (
-                  <span
-                    className={cn(
-                      'rounded-md px-2 py-0.5 text-xs font-semibold',
-                      isActive
-                        ? 'bg-white/20 text-white'
-                        : 'bg-stone-100 text-stone-700',
-                    )}
+                  <StatusBadge
+                    tone={isActive ? 'neutral' : 'warning'}
+                    className="tabular-nums"
                   >
                     {tab.badge}
-                  </span>
+                  </StatusBadge>
                 )}
               </button>
             );
           })}
         </div>
 
-        <section aria-live="polite">
+        <section key={activeTab} aria-live="polite" className="animate-panel-in">
           {activeTab === 'verifikasi' && !isPimpinan && (
             <SideBySideReview
               isReadOnly={isPimpinan}
@@ -256,5 +457,21 @@ export default function HrdDashboardPage() {
         </section>
       </div>
     </AppShell>
+  );
+}
+
+export default function HrdDashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#F6F6F7] p-4">
+          <div className="rounded-xl border border-[#E5E7EB] bg-white px-5 py-3 text-[13px] font-medium text-[#111827]">
+            Memuat dashboard HRD...
+          </div>
+        </div>
+      }
+    >
+      <HrdDashboardContent />
+    </Suspense>
   );
 }

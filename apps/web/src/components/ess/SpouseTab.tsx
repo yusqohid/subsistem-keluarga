@@ -8,8 +8,10 @@ import {
   NIK_KK_REGEX,
 } from '@pt-abc/shared';
 import { AlertCircle, CheckCircle2, Edit3, Flag, Plus, X } from 'lucide-react';
+import { StatusBadge, getVerificationTone } from '@/components/ui/StatusBadge';
+import { useToast } from '@/components/ui/ToastProvider';
 import { ApiError, apiFetch } from '@/lib/api';
-import { cn, formatDateId, toDateInputValue } from '@/lib/utils';
+import { formatDateId, toDateInputValue } from '@/lib/utils';
 import { EssPasangan } from './types';
 
 interface SpouseTabProps {
@@ -19,19 +21,13 @@ interface SpouseTabProps {
   onReportEvent: (spouse: EssPasangan) => void;
 }
 
-const VERIFICATION_BADGE: Record<string, string> = {
-  Terverifikasi: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  'Perlu Revisi': 'border-red-200 bg-red-50 text-red-700',
-  Diarsipkan: 'border-slate-200 bg-slate-100 text-slate-600',
-  Draft: 'border-amber-200 bg-amber-50 text-amber-800',
-};
-
 export function SpouseTab({
   spouses,
   hasActiveKk,
   onSuccess,
   onReportEvent,
 }: SpouseTabProps) {
+  const { showToast } = useToast();
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
 
@@ -91,8 +87,10 @@ export function SpouseTab({
 
     setSubmitting(true);
     try {
-      await apiFetch('/ess/spouse', {
-        method: 'POST',
+      const endpoint = editingId ? `/ess/spouse/${editingId}` : '/ess/spouse';
+      const method = editingId ? 'PUT' : 'POST';
+      await apiFetch(endpoint, {
+        method,
         body: JSON.stringify({
           nik_pasangan: trimmedNik,
           nama_lengkap: namaLengkap.trim(),
@@ -105,11 +103,11 @@ export function SpouseTab({
           tanggal_menikah: tanggalMenikah,
         }),
       });
-      setSuccessMessage(
-        editingId
-          ? 'Pembaruan data pasangan diajukan sebagai Draft untuk verifikasi HRD.'
-          : 'Data pasangan berhasil ditambahkan sebagai Draft.',
-      );
+      const msg = editingId
+        ? 'Pembaruan data pasangan diajukan sebagai Draft untuk verifikasi HRD.'
+        : 'Data pasangan berhasil ditambahkan sebagai Draft.';
+      setSuccessMessage(msg);
+      showToast(msg, 'success');
       resetForm();
       setShowForm(false);
       await onSuccess();
@@ -130,9 +128,9 @@ export function SpouseTab({
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">2. Data Pasangan</h2>
-          <p className="text-sm text-slate-600">
-            Status kelayakan tunjangan istri ditetapkan dan diverifikasi oleh HRD melalui sistem.
+          <h2 className="text-[14.5px] font-semibold text-[#111827]">2. Data Pasangan</h2>
+          <p className="text-[12.5px] text-[#6B7280]">
+            Aturan RB-01: Tunjangan istri hanya aktif bagi pegawai pria dengan istri hidup terverifikasi.
           </p>
         </div>
         <button
@@ -144,16 +142,16 @@ export function SpouseTab({
             setSuccessMessage(null);
             setShowForm((prev) => !prev);
           }}
-          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-3.5 py-2 text-sm font-medium text-white transition-colors hover:bg-[#0D655E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#111827] px-3.5 py-2 text-[13px] font-medium text-white transition-colors hover:bg-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] disabled:opacity-50 sm:w-auto"
         >
           {showForm ? (
             <>
-              <X className="h-4 w-4" aria-hidden="true" />
+              <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               <span>Tutup Formulir</span>
             </>
           ) : (
             <>
-              <Plus className="h-4 w-4" aria-hidden="true" />
+              <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               <span>Tambah Pasangan</span>
             </>
           )}
@@ -161,8 +159,8 @@ export function SpouseTab({
       </div>
 
       {!hasActiveKk && (
-        <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+        <div className="flex items-start gap-2.5 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] p-3.5 text-[12.5px] font-medium text-[#9A3412]">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span>Lengkapi dan simpan Kartu Keluarga aktif terlebih dahulu sebelum menambah pasangan.</span>
         </div>
       )}
@@ -170,9 +168,9 @@ export function SpouseTab({
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          className="flex items-start gap-2 rounded-xl border border-[#FCA5A5] bg-[#FEE2E2] p-3 text-[12.5px] font-medium text-[#991B1B]"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span>{errorMessage}</span>
         </div>
       )}
@@ -180,9 +178,9 @@ export function SpouseTab({
       {successMessage && (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
+          className="flex items-start gap-2 rounded-xl border border-[#86EFAC] bg-[#DCFCE7] p-3 text-[12.5px] font-medium text-[#166534]"
         >
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span>{successMessage}</span>
         </div>
       )}
@@ -190,17 +188,17 @@ export function SpouseTab({
       {showForm && (
         <form
           onSubmit={handleSubmit}
-          className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2"
+          className="grid grid-cols-1 gap-4 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4 sm:grid-cols-2"
         >
           <div className="sm:col-span-2">
-            <h3 className="text-sm font-semibold text-slate-900">
+            <h3 className="text-[13.5px] font-semibold text-[#111827]">
               {editingId ? 'Ajukan Perubahan Data Pasangan' : 'Tambah Data Pasangan Baru'}
             </h3>
           </div>
 
           <div>
-            <label htmlFor="spouse-nik" className="block text-sm font-medium text-slate-700">
-              NIK Pasangan (16 Digit) <span className="text-red-600">*</span>
+            <label htmlFor="spouse-nik" className="block text-[12px] font-medium text-[#374151]">
+              NIK Pasangan (16 Digit) <span className="text-[#991B1B]">*</span>
             </label>
             <input
               id="spouse-nik"
@@ -211,18 +209,18 @@ export function SpouseTab({
               value={nikPasangan}
               onChange={(e) => setNikPasangan(e.target.value.replace(/\D/g, '').slice(0, 16))}
               placeholder="16 digit NIK"
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 font-mono text-[13px] tabular-nums text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             />
             {nikPasangan.length > 0 && !isNikValid && (
-              <p className="mt-1 text-xs text-red-600">
+              <p className="mt-1 text-[11.5px] font-medium text-[#991B1B]">
                 NIK harus tepat 16 digit ({nikPasangan.length}/16).
               </p>
             )}
           </div>
 
           <div>
-            <label htmlFor="spouse-nama" className="block text-sm font-medium text-slate-700">
-              Nama Lengkap <span className="text-red-600">*</span>
+            <label htmlFor="spouse-nama" className="block text-[12px] font-medium text-[#374151]">
+              Nama Lengkap <span className="text-[#991B1B]">*</span>
             </label>
             <input
               id="spouse-nama"
@@ -231,19 +229,19 @@ export function SpouseTab({
               maxLength={100}
               value={namaLengkap}
               onChange={(e) => setNamaLengkap(e.target.value)}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             />
           </div>
 
           <div>
-            <label htmlFor="spouse-hubungan" className="block text-sm font-medium text-slate-700">
-              Hubungan <span className="text-red-600">*</span>
+            <label htmlFor="spouse-hubungan" className="block text-[12px] font-medium text-[#374151]">
+              Hubungan <span className="text-[#991B1B]">*</span>
             </label>
             <select
               id="spouse-hubungan"
               value={statusHubungan}
               onChange={(e) => setStatusHubungan(e.target.value as HubunganPasangan)}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             >
               <option value={HubunganPasangan.Istri}>Istri</option>
               <option value={HubunganPasangan.Suami}>Suami</option>
@@ -251,14 +249,14 @@ export function SpouseTab({
           </div>
 
           <div>
-            <label htmlFor="spouse-gender" className="block text-sm font-medium text-slate-700">
-              Jenis Kelamin <span className="text-red-600">*</span>
+            <label htmlFor="spouse-gender" className="block text-[12px] font-medium text-[#374151]">
+              Jenis Kelamin <span className="text-[#991B1B]">*</span>
             </label>
             <select
               id="spouse-gender"
               value={jenisKelamin}
               onChange={(e) => setJenisKelamin(e.target.value as Gender)}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             >
               <option value={Gender.P}>Perempuan (P)</option>
               <option value={Gender.L}>Laki-laki (L)</option>
@@ -266,8 +264,8 @@ export function SpouseTab({
           </div>
 
           <div>
-            <label htmlFor="spouse-ttl" className="block text-sm font-medium text-slate-700">
-              Tempat &amp; Tanggal Lahir <span className="text-red-600">*</span>
+            <label htmlFor="spouse-ttl" className="block text-[12px] font-medium text-[#374151]">
+              Tempat &amp; Tanggal Lahir <span className="text-[#991B1B]">*</span>
             </label>
             <input
               id="spouse-ttl"
@@ -277,19 +275,19 @@ export function SpouseTab({
               value={tempatTanggalLahir}
               onChange={(e) => setTempatTanggalLahir(e.target.value)}
               placeholder="Contoh: Padang, 1995-08-14"
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             />
           </div>
 
           <div>
-            <label htmlFor="spouse-goldar" className="block text-sm font-medium text-slate-700">
-              Golongan Darah <span className="text-red-600">*</span>
+            <label htmlFor="spouse-goldar" className="block text-[12px] font-medium text-[#374151]">
+              Golongan Darah <span className="text-[#991B1B]">*</span>
             </label>
             <select
               id="spouse-goldar"
               value={golonganDarah}
               onChange={(e) => setGolonganDarah(e.target.value as GolonganDarah)}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             >
               {Object.values(GolonganDarah).map((gd) => (
                 <option key={gd} value={gd}>
@@ -300,8 +298,8 @@ export function SpouseTab({
           </div>
 
           <div>
-            <label htmlFor="spouse-buku-nikah" className="block text-sm font-medium text-slate-700">
-              Nomor Buku Nikah <span className="text-red-600">*</span>
+            <label htmlFor="spouse-buku-nikah" className="block text-[12px] font-medium text-[#374151]">
+              Nomor Buku Nikah <span className="text-[#991B1B]">*</span>
             </label>
             <input
               id="spouse-buku-nikah"
@@ -311,13 +309,13 @@ export function SpouseTab({
               value={noBukuNikah}
               onChange={(e) => setNoBukuNikah(e.target.value)}
               placeholder="Contoh: 0241/032/VII/2019"
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 font-mono text-[13px] text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             />
           </div>
 
           <div>
-            <label htmlFor="spouse-tgl-nikah" className="block text-sm font-medium text-slate-700">
-              Tanggal Menikah <span className="text-red-600">*</span>
+            <label htmlFor="spouse-tgl-nikah" className="block text-[12px] font-medium text-[#374151]">
+              Tanggal Menikah <span className="text-[#991B1B]">*</span>
             </label>
             <input
               id="spouse-tgl-nikah"
@@ -325,14 +323,17 @@ export function SpouseTab({
               required
               value={tanggalMenikah}
               onChange={(e) => setTanggalMenikah(e.target.value)}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] tabular-nums text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             />
           </div>
 
           <div className="sm:col-span-2">
-            <label htmlFor="spouse-pekerjaan" className="block text-sm font-medium text-slate-700">
-              Pekerjaan (Opsional)
-            </label>
+            <div className="flex items-center justify-between">
+              <label htmlFor="spouse-pekerjaan" className="block text-[12px] font-medium text-[#374151]">
+                Pekerjaan
+              </label>
+              <span className="text-[11px] font-medium text-[#6B7280]">Opsional</span>
+            </div>
             <input
               id="spouse-pekerjaan"
               type="text"
@@ -340,25 +341,25 @@ export function SpouseTab({
               value={pekerjaan}
               onChange={(e) => setPekerjaan(e.target.value)}
               placeholder="Contoh: Ibu Rumah Tangga / Guru"
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             />
           </div>
 
-          <div className="flex justify-end gap-2 sm:col-span-2">
+          <div className="flex justify-end gap-2 pt-2 sm:col-span-2">
             <button
               type="button"
               onClick={() => {
                 resetForm();
                 setShowForm(false);
               }}
-              className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="min-h-11 rounded-lg border border-[#E5E7EB] bg-white px-4 py-2 text-[13px] font-medium text-[#374151] hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="min-h-11 rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-medium text-white hover:bg-[#0D655E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:opacity-60"
+              className="min-h-11 rounded-lg bg-[#111827] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] disabled:opacity-60"
             >
               {submitting ? 'Menyimpan...' : 'Simpan Pasangan'}
             </button>
@@ -367,74 +368,76 @@ export function SpouseTab({
       )}
 
       {spouses.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">
-          Belum ada data pasangan tercatat.
+        <div className="rounded-xl border border-dashed border-[#D1D5DB] bg-[#F9FAFB] p-6 text-center text-[13px] text-[#4B5563]">
+          Belum ada data pasangan tercatat. Gunakan tombol Tambah Pasangan setelah Kartu Keluarga aktif tersimpan.
         </div>
       ) : (
         <div className="space-y-3">
-          {spouses.map((spouse) => (
-            <div
-              key={spouse.idPasangan}
-              className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
-            >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-sm font-semibold text-slate-900">{spouse.namaLengkap}</h3>
-                    <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs font-medium text-slate-700">
-                      {spouse.statusHubungan}
-                    </span>
-                    <span
-                      className={cn(
-                        'rounded-md border px-2 py-0.5 text-xs font-medium',
-                        VERIFICATION_BADGE[spouse.statusVerifikasi] ??
-                          'border-slate-200 bg-slate-50 text-slate-700',
-                      )}
-                    >
-                      {spouse.statusVerifikasi}
-                    </span>
-                    <span
-                      className={cn(
-                        'rounded-md border px-2 py-0.5 text-xs font-semibold',
-                        spouse.berhakTunjIstri
-                          ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                          : 'border-slate-200 bg-slate-100 text-slate-600',
-                      )}
-                    >
-                      {spouse.berhakTunjIstri ? 'Tunj. Istri: Berhak' : 'Tunj. Istri: Tidak Berhak'}
-                    </span>
+          {spouses.map((spouse) => {
+            const canEdit =
+              spouse.statusVerifikasi === 'Draft' ||
+              spouse.statusVerifikasi === 'Perlu Revisi';
+            return (
+              <div
+                key={spouse.idPasangan}
+                className="rounded-xl border border-[#E5E7EB] bg-white p-4"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-[14px] font-semibold text-[#111827]">
+                        {spouse.namaLengkap}
+                      </h3>
+                      <StatusBadge tone="neutral">{spouse.statusHubungan}</StatusBadge>
+                      <StatusBadge
+                        tone={getVerificationTone(spouse.statusVerifikasi)}
+                        dot={spouse.statusVerifikasi === 'Perlu Revisi'}
+                      >
+                        {spouse.statusVerifikasi}
+                      </StatusBadge>
+                      <StatusBadge tone={spouse.berhakTunjIstri ? 'success' : 'neutral'}>
+                        {spouse.berhakTunjIstri ? 'Tunj. Istri: Berhak' : 'Tunj. Istri: Tidak Berhak'}
+                      </StatusBadge>
+                    </div>
+                    <div className="grid grid-cols-1 gap-x-6 gap-y-1 text-[12px] text-[#4B5563] sm:grid-cols-2 lg:grid-cols-3">
+                      <p>
+                        NIK:{' '}
+                        <span className="font-mono font-medium tabular-nums text-[#111827]">
+                          {spouse.nikPasangan}
+                        </span>
+                      </p>
+                      <p className="tabular-nums">No. Buku Nikah: {spouse.noBukuNikah}</p>
+                      <p className="tabular-nums">Tgl Menikah: {formatDateId(spouse.tanggalMenikah)}</p>
+                      <p>Gol. Darah: {spouse.golonganDarah}</p>
+                      <p>Status Perkawinan: {spouse.statusPerkawinan}</p>
+                      <p>Status Hidup: {spouse.statusHidup}</p>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-1 gap-x-6 gap-y-1 text-xs text-slate-600 sm:grid-cols-2 lg:grid-cols-3">
-                    <p>NIK: <span className="font-mono text-slate-800">{spouse.nikPasangan}</span></p>
-                    <p>No. Buku Nikah: {spouse.noBukuNikah}</p>
-                    <p>Tgl Menikah: {formatDateId(spouse.tanggalMenikah)}</p>
-                    <p>Gol. Darah: {spouse.golonganDarah}</p>
-                    <p>Status Perkawinan: {spouse.statusPerkawinan}</p>
-                    <p>Status Hidup: {spouse.statusHidup}</p>
-                  </div>
-                </div>
 
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => startEdit(spouse)}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
-                  >
-                    <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Edit</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onReportEvent(spouse)}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
-                  >
-                    <Flag className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Laporkan Peristiwa</span>
-                  </button>
+                  <div className="flex flex-wrap gap-2">
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => startEdit(spouse)}
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-[12.5px] font-medium text-[#111827] hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
+                      >
+                        <Edit3 className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        <span>Edit</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onReportEvent(spouse)}
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#FDBA74] bg-[#FFEDD5] px-3 py-1.5 text-[12.5px] font-medium text-[#9A3412] hover:bg-[#FED7AA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
+                    >
+                      <Flag className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      <span>Laporkan Peristiwa</span>
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

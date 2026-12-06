@@ -14,8 +14,10 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import { StatusBadge, getVerificationTone } from '@/components/ui/StatusBadge';
+import { useToast } from '@/components/ui/ToastProvider';
 import { ApiError, apiFetch, getStoredToken } from '@/lib/api';
-import { cn, formatDateId } from '@/lib/utils';
+import { formatDateId } from '@/lib/utils';
 import { EssDokumen } from './types';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
@@ -34,13 +36,8 @@ const JENIS_DOKUMEN_LABELS: Record<JenisDokumen, string> = {
   [JenisDokumen.AKTA_ANGKAT]: 'Akta Pengangkatan Anak',
 };
 
-const VALIDATION_BADGE: Record<string, string> = {
-  Terverifikasi: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  Revisi: 'border-red-200 bg-red-50 text-red-700',
-  Menunggu: 'border-amber-200 bg-amber-50 text-amber-800',
-};
-
 export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
+  const { showToast } = useToast();
   const [jenisDokumen, setJenisDokumen] = useState<JenisDokumen>(JenisDokumen.KK);
   const [nomorDokumen, setNomorDokumen] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -62,6 +59,24 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
       }
     };
   }, [previewUrl]);
+
+  useEffect(() => {
+    if (!previewDoc) {
+      return;
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        if (previewUrl) {
+          URL.revokeObjectURL(previewUrl);
+        }
+        setPreviewUrl(null);
+        setPreviewDoc(null);
+        setPreviewError(null);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [previewDoc, previewUrl]);
 
   function handleFileChange(file: File | null) {
     setErrorMessage(null);
@@ -109,7 +124,9 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
         method: 'POST',
         body: formData,
       });
-      setSuccessMessage('Dokumen berhasil diunggah ke MinIO Vault.');
+      const msg = 'Dokumen berhasil diunggah ke MinIO Vault.';
+      setSuccessMessage(msg);
+      showToast(msg, 'success');
       setNomorDokumen('');
       setSelectedFile(null);
       await onSuccess();
@@ -169,18 +186,20 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-base font-semibold text-slate-900">4. Dokumen Legal (MinIO Vault)</h2>
-        <p className="text-sm text-slate-600">
-          Unggah pindaian dokumen resmi dalam format PDF, JPG, atau PNG (maksimal 5 MB).
+        <h2 className="text-[14.5px] font-semibold text-[#111827]">
+          4. Dokumen Legal (MinIO Vault)
+        </h2>
+        <p className="text-[12.5px] text-[#6B7280]">
+          Unggah pindaian dokumen resmi dalam format PDF, JPG, atau PNG (maksimal 5 MB) melalui jalur privat terenkripsi.
         </p>
       </div>
 
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          className="flex items-start gap-2 rounded-xl border border-[#FCA5A5] bg-[#FEE2E2] p-3 text-[12.5px] font-medium text-[#991B1B]"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span>{errorMessage}</span>
         </div>
       )}
@@ -188,26 +207,26 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
       {successMessage && (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
+          className="flex items-start gap-2 rounded-xl border border-[#86EFAC] bg-[#DCFCE7] p-3 text-[12.5px] font-medium text-[#166534]"
         >
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span>{successMessage}</span>
         </div>
       )}
 
       <form
         onSubmit={handleUpload}
-        className="grid grid-cols-1 gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3"
+        className="grid grid-cols-1 gap-4 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] p-4 sm:grid-cols-3"
       >
         <div>
-          <label htmlFor="doc-jenis" className="block text-sm font-medium text-slate-700">
-            Jenis Dokumen <span className="text-red-600">*</span>
+          <label htmlFor="doc-jenis" className="block text-[12px] font-medium text-[#374151]">
+            Jenis Dokumen <span className="text-[#991B1B]">*</span>
           </label>
           <select
             id="doc-jenis"
             value={jenisDokumen}
             onChange={(e) => setJenisDokumen(e.target.value as JenisDokumen)}
-            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
           >
             {Object.values(JenisDokumen).map((jd) => (
               <option key={jd} value={jd}>
@@ -218,8 +237,8 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
         </div>
 
         <div>
-          <label htmlFor="doc-nomor" className="block text-sm font-medium text-slate-700">
-            Nomor Dokumen <span className="text-red-600">*</span>
+          <label htmlFor="doc-nomor" className="block text-[12px] font-medium text-[#374151]">
+            Nomor Dokumen <span className="text-[#991B1B]">*</span>
           </label>
           <input
             id="doc-nomor"
@@ -229,20 +248,20 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
             value={nomorDokumen}
             onChange={(e) => setNomorDokumen(e.target.value)}
             placeholder="Nomor KK / Akta / Buku Nikah"
-            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 font-mono text-[13px] text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
           />
         </div>
 
         <div>
-          <label htmlFor="doc-file" className="block text-sm font-medium text-slate-700">
-            File Pindaian (PDF/JPG/PNG &le; 5 MB) <span className="text-red-600">*</span>
+          <label htmlFor="doc-file" className="block text-[12px] font-medium text-[#374151]">
+            File Pindaian (PDF/JPG/PNG &le; 5 MB) <span className="text-[#991B1B]">*</span>
           </label>
           <input
             id="doc-file"
             type="file"
             accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
             onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
-            className="mt-1 block min-h-11 w-full rounded-lg text-xs text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] file:mr-3 file:min-h-11 file:rounded-lg file:border-0 file:bg-[#0F766E] file:px-3 file:py-2 file:text-xs file:font-medium file:text-white hover:file:bg-[#0D655E]"
+            className="mt-1.5 block min-h-11 w-full rounded-lg text-[12px] text-[#374151] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#111827] file:px-3 file:py-2 file:text-[12px] file:font-medium file:text-white hover:file:bg-[#1F2937]"
           />
         </div>
 
@@ -250,49 +269,48 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
           <button
             type="submit"
             disabled={uploading || !selectedFile}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#0D655E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#111827] px-4 py-2 text-[13px] font-medium text-white transition-colors hover:bg-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] disabled:opacity-50 sm:w-auto"
           >
-            <Upload className="h-4 w-4" aria-hidden="true" />
+            <Upload className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             <span>{uploading ? 'Mengunggah...' : 'Unggah Dokumen'}</span>
           </button>
         </div>
       </form>
 
       {documents.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-sm text-slate-600">
-          Belum ada dokumen legal yang diunggah.
+        <div className="rounded-xl border border-dashed border-[#D1D5DB] bg-[#F9FAFB] p-6 text-center text-[13px] text-[#4B5563]">
+          Belum ada dokumen legal yang diunggah. Unggah pindaian KK, Buku Nikah, atau Akta Lahir sebelum mengirim pengajuan ke HRD.
         </div>
       ) : (
         <div className="space-y-3">
           {documents.map((doc) => (
             <div
               key={doc.idDokumen}
-              className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs"
+              className="rounded-xl border border-[#E5E7EB] bg-white p-4"
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <FileText className="h-4 w-4 text-slate-500" aria-hidden="true" />
-                    <span className="text-sm font-semibold text-slate-900">
+                    <FileText className="h-4 w-4 text-[#4B5563]" strokeWidth={1.75} aria-hidden="true" />
+                    <span className="text-[13.5px] font-semibold text-[#111827]">
                       {doc.jenisDokumen}
                     </span>
-                    <span className="font-mono text-xs text-slate-600">{doc.nomorDokumen}</span>
-                    <span
-                      className={cn(
-                        'rounded-md border px-2 py-0.5 text-xs font-medium',
-                        VALIDATION_BADGE[doc.statusValidasi] ??
-                          'border-slate-200 bg-slate-50 text-slate-700',
-                      )}
+                    <span className="font-mono text-[12px] text-[#4B5563]">
+                      {doc.nomorDokumen}
+                    </span>
+                    <StatusBadge
+                      tone={getVerificationTone(doc.statusValidasi)}
+                      dot={doc.statusValidasi === 'Revisi'}
                     >
                       {doc.statusValidasi}
-                    </span>
+                    </StatusBadge>
                   </div>
-                  <p className="text-xs text-slate-500">
+                  <p className="tabular-nums text-[12px] text-[#6B7280]">
                     Diunggah: {formatDateId(doc.tanggalUnggah)}
-                    {doc.diverifikasiOleh ? ` • Verifikator: ${doc.diverifikasiOleh}` : ''}
+                    {doc.diverifikasiOleh ? ` · Verifikator: ${doc.diverifikasiOleh}` : ''}
                   </p>
                   {doc.catatanRevisi && (
-                    <div className="mt-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                    <div className="mt-2 rounded-lg border border-[#FCA5A5] bg-[#FEE2E2] px-3 py-2 text-[12px] text-[#991B1B]">
                       <span className="font-semibold">Catatan Revisi HRD:</span> {doc.catatanRevisi}
                     </div>
                   )}
@@ -301,9 +319,9 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
                 <button
                   type="button"
                   onClick={() => void openPreview(doc)}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-[12.5px] font-medium text-[#111827] hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
                 >
-                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Eye className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                   <span>Pratinjau</span>
                 </button>
               </div>
@@ -317,34 +335,41 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
           role="dialog"
           aria-modal="true"
           aria-label={`Pratinjau ${previewDoc.jenisDokumen}`}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/70 p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              closePreview();
+            }
+          }}
+          className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]"
         >
-          <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+          <div className="animate-modal-in flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_10px_25px_-5px_rgba(15,23,42,0.10)]">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-3.5">
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">
-                  {previewDoc.jenisDokumen} - {previewDoc.nomorDokumen}
+                <h3 className="text-[14.5px] font-semibold text-[#111827]">
+                  {previewDoc.jenisDokumen} · <span className="font-mono">{previewDoc.nomorDokumen}</span>
                 </h3>
-                <p className="text-xs text-slate-500">Pratinjau terautentikasi (MinIO Vault)</p>
+                <p className="text-[12px] text-[#6B7280]">
+                  Pratinjau terautentikasi (MinIO Vault)
+                </p>
               </div>
               <button
                 type="button"
                 onClick={closePreview}
                 aria-label="Tutup pratinjau"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[#E5E7EB] text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
               >
-                <X className="h-5 w-5" aria-hidden="true" />
+                <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               </button>
             </div>
 
-            <div className="flex-1 overflow-auto bg-slate-100 p-4">
+            <div className="flex-1 overflow-auto bg-[#F6F6F7] p-4">
               {previewLoading && (
-                <div className="flex h-64 items-center justify-center text-sm text-slate-600">
-                  Memuat dokumen...
+                <div className="flex h-64 items-center justify-center text-[13px] text-[#4B5563]">
+                  Memuat dokumen terenkripsi...
                 </div>
               )}
               {previewError && (
-                <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                <div className="rounded-xl border border-[#FCA5A5] bg-[#FEE2E2] p-4 text-[13px] font-medium text-[#991B1B]">
                   {previewError}
                 </div>
               )}
@@ -353,14 +378,14 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
                   <iframe
                     src={previewUrl}
                     title={`Dokumen ${previewDoc.nomorDokumen}`}
-                    className="h-[70vh] w-full rounded-lg border border-slate-200 bg-white"
+                    className="h-[70vh] w-full rounded-xl border border-[#E5E7EB] bg-white"
                   />
                 ) : (
                   <div className="flex justify-center">
                     <img
                       src={previewUrl}
                       alt={`Dokumen ${previewDoc.nomorDokumen}`}
-                      className="max-h-[70vh] rounded-lg border border-slate-200 object-contain"
+                      className="max-h-[70vh] w-auto max-w-full rounded-xl border border-[#E5E7EB] bg-white object-contain"
                     />
                   </div>
                 )

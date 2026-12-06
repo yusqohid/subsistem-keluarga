@@ -15,6 +15,8 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
+import { StatusBadge, getVerificationTone } from '@/components/ui/StatusBadge';
+import { useToast } from '@/components/ui/ToastProvider';
 import { ApiError, apiFetch, getStoredToken } from '@/lib/api';
 import { cn, formatDateId } from '@/lib/utils';
 import { VerificationQueueItem } from './types';
@@ -39,6 +41,7 @@ export function SideBySideReview({
   isReadOnly = false,
   onActionComplete,
 }: SideBySideReviewProps) {
+  const { showToast } = useToast();
   const [queue, setQueue] = useState<VerificationQueueItem[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -179,22 +182,20 @@ export function SideBySideReview({
       await apiFetch(`/hrd/verifications/${selectedItem.idDokumen}/approve`, {
         method: 'POST',
       });
-      setFeedback({
-        type: 'success',
-        message: `Dokumen ${selectedItem.jenisDokumen} (${selectedItem.pegawai.namaPegawai}) disetujui dan kelayakan telah diperbarui.`,
-      });
+      const msg = `Dokumen ${selectedItem.jenisDokumen} (${selectedItem.pegawai.namaPegawai}) disetujui dan kelayakan telah diperbarui.`;
+      setFeedback({ type: 'success', message: msg });
+      showToast(msg, 'success');
       await fetchQueue();
       if (onActionComplete) {
         await onActionComplete();
       }
     } catch (error) {
-      setFeedback({
-        type: 'error',
-        message:
-          error instanceof ApiError
-            ? error.message
-            : 'Gagal menyetujui verifikasi dokumen.',
-      });
+      const msg =
+        error instanceof ApiError
+          ? error.message
+          : 'Gagal menyetujui verifikasi dokumen.';
+      setFeedback({ type: 'error', message: msg });
+      showToast(msg, 'error');
     } finally {
       setActionLoading(false);
     }
@@ -208,7 +209,9 @@ export function SideBySideReview({
 
     const trimmed = rejectNote.trim();
     if (trimmed.length < 5) {
-      setRejectError('Catatan revisi wajib diisi minimal 5 karakter agar pegawai memahami perbaikan yang diperlukan.');
+      setRejectError(
+        'Catatan revisi wajib diisi minimal 5 karakter agar pegawai memahami perbaikan yang diperlukan.',
+      );
       return;
     }
 
@@ -222,10 +225,9 @@ export function SideBySideReview({
       });
       setRejectModalOpen(false);
       setRejectNote('');
-      setFeedback({
-        type: 'success',
-        message: `Dokumen ${selectedItem.jenisDokumen} (${selectedItem.pegawai.namaPegawai}) dikembalikan untuk revisi.`,
-      });
+      const msg = `Dokumen ${selectedItem.jenisDokumen} (${selectedItem.pegawai.namaPegawai}) dikembalikan untuk revisi.`;
+      setFeedback({ type: 'success', message: msg });
+      showToast(msg, 'warning');
       await fetchQueue();
       if (onActionComplete) {
         await onActionComplete();
@@ -260,12 +262,15 @@ export function SideBySideReview({
 
   if (loading) {
     return (
-      <div className="rounded-xl border border-stone-200 bg-white p-8 text-center">
-        <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-stone-300 border-t-[#0F766E]" />
-        <p className="mt-3 text-sm font-medium text-[#1C1917]">
+      <div
+        role="status"
+        className="rounded-xl border border-[#E5E7EB] bg-white p-8 text-center"
+      >
+        <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-[#D1D5DB] border-t-[#111827]" />
+        <p className="mt-3 text-[13.5px] font-medium text-[#111827]">
           Memuat antrean verifikasi dokumen keluarga...
         </p>
-        <p className="mt-1 text-xs text-stone-600">
+        <p className="mt-1 text-[12px] text-[#6B7280]">
           Mengambil daftar pengajuan berstatus Menunggu dari server HRIS.
         </p>
       </div>
@@ -274,20 +279,20 @@ export function SideBySideReview({
 
   if (loadError) {
     return (
-      <div className="rounded-xl border border-rose-200 bg-rose-50 p-6">
+      <div role="alert" className="rounded-xl border border-[#FCA5A5] bg-[#FEE2E2] p-6">
         <div className="flex items-start gap-3">
-          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-700" aria-hidden="true" />
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#991B1B]" strokeWidth={1.75} aria-hidden="true" />
           <div className="flex-1">
-            <h2 className="text-sm font-semibold text-rose-900">
+            <h2 className="text-[14px] font-semibold text-[#991B1B]">
               Gagal Memuat Antrean Verifikasi
             </h2>
-            <p className="mt-1 text-sm text-rose-800">{loadError}</p>
+            <p className="mt-1 text-[13px] text-[#991B1B]">{loadError}</p>
             <button
               type="button"
               onClick={() => void fetchQueue()}
-              className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm font-medium text-rose-900 hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#FCA5A5] bg-white px-4 py-2 text-[13px] font-medium text-[#991B1B] hover:bg-[#FEE2E2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             >
-              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              <RefreshCw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               <span>Coba Muat Ulang</span>
             </button>
           </div>
@@ -298,20 +303,20 @@ export function SideBySideReview({
 
   if (queue.length === 0) {
     return (
-      <div className="rounded-xl border border-stone-200 bg-white p-8 text-center">
-        <CheckCircle2 className="mx-auto h-8 w-8 text-emerald-700" aria-hidden="true" />
-        <h2 className="mt-3 text-base font-semibold text-[#1C1917]">
+      <div className="rounded-xl border border-[#E5E7EB] bg-white p-8 text-center">
+        <CheckCircle2 className="mx-auto h-8 w-8 text-[#16A34A]" strokeWidth={1.75} aria-hidden="true" />
+        <h2 className="mt-3 text-[15px] font-semibold text-[#111827]">
           Antrean Verifikasi Kosong
         </h2>
-        <p className="mt-1 text-sm text-stone-600">
-          Seluruh dokumen pengajuan keluarga berstatus Menunggu telah diproses. Periksa kembali secara berkala atau muat ulang antrean.
+        <p className="mt-1 text-[13px] text-[#6B7280]">
+          Seluruh dokumen pengajuan keluarga berstatus Menunggu telah diproses. Muat ulang untuk memeriksa pengajuan terbaru.
         </p>
         <button
           type="button"
           onClick={() => void fetchQueue()}
-          className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-[#1C1917] hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+          className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-4 py-2 text-[13px] font-medium text-[#111827] hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
         >
-          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          <RefreshCw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           <span>Muat Ulang Antrean</span>
         </button>
       </div>
@@ -341,26 +346,26 @@ export function SideBySideReview({
         <div
           role="status"
           className={cn(
-            'flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm',
+            'flex items-start gap-2.5 rounded-xl border px-4 py-3 text-[13px] font-medium',
             feedback.type === 'success'
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-rose-200 bg-rose-50 text-rose-900',
+              ? 'border-[#86EFAC] bg-[#DCFCE7] text-[#166534]'
+              : 'border-[#FCA5A5] bg-[#FEE2E2] text-[#991B1B]',
           )}
         >
           {feedback.type === 'success' ? (
-            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           ) : (
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" aria-hidden="true" />
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           )}
           <span>{feedback.message}</span>
         </div>
       )}
 
-      <div className="flex flex-col gap-3 rounded-xl border border-stone-200 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-col gap-3 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0 flex-1 space-y-2">
           <label
             htmlFor="verification-queue-select"
-            className="block text-xs font-semibold uppercase tracking-wide text-stone-600"
+            className="block text-[11px] font-semibold tracking-wider text-[#4B5563] uppercase"
           >
             Pilih Dokumen Antrean ({queue.length} Menunggu)
           </label>
@@ -368,22 +373,45 @@ export function SideBySideReview({
             id="verification-queue-select"
             value={selectedId ?? ''}
             onChange={(event) => setSelectedId(Number(event.target.value))}
-            className="mt-1.5 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            className="min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] font-medium text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
           >
             {queue.map((item) => (
               <option key={item.idDokumen} value={item.idDokumen}>
-                {item.pegawai.nip} | {item.pegawai.namaPegawai} ({item.pegawai.divisi}) :{' '}
+                {item.pegawai.nip} · {item.pegawai.namaPegawai} ({item.pegawai.divisi}) :{' '}
                 {item.jenisDokumen} ({item.nomorDokumen})
               </option>
             ))}
           </select>
+
+          {queue.length > 1 && queue.length <= 6 && (
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {queue.map((item) => {
+                const active = item.idDokumen === selectedId;
+                return (
+                  <button
+                    key={item.idDokumen}
+                    type="button"
+                    onClick={() => setSelectedId(item.idDokumen)}
+                    className={cn(
+                      'min-h-9 rounded-lg border px-2.5 py-1 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]',
+                      active
+                        ? 'border-[#111827] bg-[#111827] text-white'
+                        : 'border-[#E5E7EB] bg-[#F9FAFB] text-[#374151] hover:bg-[#F3F4F6]',
+                    )}
+                  >
+                    {item.pegawai.namaPegawai.split(' ')[0]} · {item.jenisDokumen}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
         <button
           type="button"
           onClick={() => void fetchQueue()}
-          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-[#1C1917] hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-4 py-2 text-[13px] font-medium text-[#111827] hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
         >
-          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+          <RefreshCw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           <span>Segarkan</span>
         </button>
       </div>
@@ -392,201 +420,183 @@ export function SideBySideReview({
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <section
             aria-label="Panel Kiri: Data Pengajuan Keluarga"
-            className="space-y-4 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-5"
+            className="flex flex-col justify-between gap-4 rounded-xl border border-[#E5E7EB] bg-white p-5 lg:col-span-5"
           >
-            <div className="border-b border-stone-200 pb-4">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wide text-[#0F766E]">
-                    Pemohon Verifikasi
-                  </p>
-                  <h2 className="mt-0.5 text-base font-semibold text-[#1C1917]">
-                    {selectedItem.pegawai.namaPegawai}
-                  </h2>
-                  <p className="text-xs text-stone-600">
-                    NIP {selectedItem.pegawai.nip} | {selectedItem.pegawai.divisi} |{' '}
-                    {selectedItem.pegawai.jabatan}
-                  </p>
-                </div>
-                <span className="rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900">
-                  {selectedItem.statusValidasi}
-                </span>
-              </div>
-              <dl className="mt-3 grid grid-cols-2 gap-2 rounded-lg border border-stone-200 bg-[#F8F7F4] p-3 text-xs">
-                <div>
-                  <dt className="text-stone-600">Jenis Dokumen</dt>
-                  <dd className="font-semibold text-[#1C1917]">{selectedItem.jenisDokumen}</dd>
-                </div>
-                <div>
-                  <dt className="text-stone-600">Nomor Dokumen</dt>
-                  <dd className="font-mono font-semibold text-[#1C1917]">
-                    {selectedItem.nomorDokumen}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-stone-600">Gender Pegawai</dt>
-                  <dd className="font-semibold text-[#1C1917]">
-                    {selectedItem.pegawai.jenisKelamin === 'L' ? 'Laki-laki (L)' : 'Perempuan (P)'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-stone-600">Tanggal Unggah</dt>
-                  <dd className="font-semibold text-[#1C1917]">
-                    {formatDateId(selectedItem.tanggalUnggah)}
-                  </dd>
-                </div>
-              </dl>
-            </div>
-
-            <div>
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-600">
-                Indikator Validasi Format 16 Digit
-              </h3>
-              {digitChecks.length === 0 ? (
-                <p className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                  Belum ada data KK, pasangan, atau anak yang tersimpan pada profil pegawai ini.
-                </p>
-              ) : (
-                <ul className="mt-2 space-y-1.5">
-                  {digitChecks.map((check, idx) => (
-                    <li
-                      key={`${check.label}-${idx}`}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-stone-200 px-3 py-2 text-xs"
-                    >
-                      <div className="min-w-0">
-                        <p className="truncate font-medium text-[#1C1917]">{check.label}</p>
-                        <p className="font-mono text-stone-600">{check.value}</p>
-                      </div>
-                      <span
-                        className={cn(
-                          'shrink-0 rounded-md border px-2 py-0.5 text-xs font-semibold',
-                          check.valid
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                            : 'border-rose-200 bg-rose-50 text-rose-800',
-                        )}
-                      >
-                        {check.valid ? 'Valid 16 Digit' : 'Periksa Digit'}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
-            <div className="space-y-3 border-t border-stone-200 pt-4">
-              <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-600">
-                  Kartu Keluarga Aktif
-                </h3>
-                {activeKk ? (
-                  <div className="mt-1.5 rounded-lg border border-stone-200 bg-[#F8F7F4] p-3 text-xs text-[#1C1917]">
-                    <p className="font-semibold">
-                      No. KK: <span className="font-mono">{activeKk.noKk}</span>
+            <div className="space-y-4">
+              <div className="border-b border-[#E5E7EB] pb-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-semibold tracking-wider text-[#6B7280] uppercase">
+                      Pemohon Verifikasi · #{selectedItem.idDokumen}
                     </p>
-                    <p className="mt-0.5 text-stone-700">
-                      Kepala Keluarga: {activeKk.namaKepalaKeluarga}
-                    </p>
-                    <p className="mt-0.5 text-stone-600">
-                      {activeKk.alamatKk}, {activeKk.kelurahanKecamatan}, {activeKk.kotaProvinsi}
+                    <h2 className="mt-0.5 text-[16px] font-semibold text-[#111827]">
+                      {selectedItem.pegawai.namaPegawai}
+                    </h2>
+                    <p className="tabular-nums text-[12.5px] text-[#6B7280]">
+                      NIP {selectedItem.pegawai.nip} · {selectedItem.pegawai.divisi} ·{' '}
+                      {selectedItem.pegawai.jabatan}
                     </p>
                   </div>
-                ) : (
-                  <p className="mt-1 text-xs text-stone-600">Belum ada Kartu Keluarga aktif.</p>
-                )}
+                  <StatusBadge tone={getVerificationTone(selectedItem.statusValidasi)}>
+                    {selectedItem.statusValidasi}
+                  </StatusBadge>
+                </div>
+
+                <dl className="mt-3 grid grid-cols-2 gap-2.5 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-3 text-[12px]">
+                  <div>
+                    <dt className="text-[#6B7280]">Jenis Dokumen</dt>
+                    <dd className="font-semibold text-[#111827]">{selectedItem.jenisDokumen}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#6B7280]">Nomor Dokumen</dt>
+                    <dd className="font-mono font-semibold tabular-nums text-[#111827]">
+                      {selectedItem.nomorDokumen}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#6B7280]">Gender Pegawai</dt>
+                    <dd className="font-semibold text-[#111827]">
+                      {selectedItem.pegawai.jenisKelamin === 'L' ? 'Laki-laki (L)' : 'Perempuan (P)'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#6B7280]">Tanggal Unggah</dt>
+                    <dd className="font-semibold tabular-nums text-[#111827]">
+                      {formatDateId(selectedItem.tanggalUnggah)}
+                    </dd>
+                  </div>
+                </dl>
               </div>
 
               <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-600">
-                  Data Pasangan ({selectedItem.pegawai.dataPasangan.length})
+                <h3 className="text-[11px] font-semibold tracking-wider text-[#4B5563] uppercase">
+                  Indikator Validasi Format 16 Digit
                 </h3>
-                {selectedItem.pegawai.dataPasangan.length === 0 ? (
-                  <p className="mt-1 text-xs text-stone-600">Tidak ada data pasangan.</p>
+                {digitChecks.length === 0 ? (
+                  <p className="mt-2 rounded-lg border border-[#FED7AA] bg-[#FFF7ED] px-3 py-2 text-[12px] font-medium text-[#9A3412]">
+                    Belum ada data KK, pasangan, atau anak yang tersimpan pada profil pegawai ini.
+                  </p>
                 ) : (
-                  <ul className="mt-1.5 space-y-1.5">
-                    {selectedItem.pegawai.dataPasangan.map((spouse) => (
+                  <ul className="mt-2 space-y-1.5">
+                    {digitChecks.map((check, idx) => (
                       <li
-                        key={spouse.idPasangan}
-                        className="rounded-lg border border-stone-200 p-2.5 text-xs"
+                        key={`${check.label}-${idx}`}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-[#E5E7EB] px-3 py-2 text-[12px]"
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-1">
-                          <span className="font-semibold text-[#1C1917]">
-                            {spouse.namaLengkap} ({spouse.statusHubungan})
-                          </span>
-                          <span
-                            className={cn(
-                              'rounded border px-1.5 py-0.5 text-[11px] font-semibold',
-                              spouse.berhakTunjIstri
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                : 'border-stone-200 bg-stone-100 text-stone-700',
-                            )}
-                          >
-                            {spouse.berhakTunjIstri ? 'Berhak Tunj. Istri' : 'Tidak Berhak'}
-                          </span>
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-[#111827]">{check.label}</p>
+                          <p className="font-mono tabular-nums text-[#4B5563]">{check.value}</p>
                         </div>
-                        <p className="mt-1 text-stone-600">
-                          Status: {spouse.statusPerkawinan} | {spouse.statusHidup} | Verifikasi:{' '}
-                          {spouse.statusVerifikasi}
-                        </p>
+                        <StatusBadge tone={check.valid ? 'success' : 'danger'} dot={!check.valid}>
+                          {check.valid ? 'Valid 16 Digit' : 'Periksa Digit'}
+                        </StatusBadge>
                       </li>
                     ))}
                   </ul>
                 )}
               </div>
 
-              <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-600">
-                  Data Anak ({selectedItem.pegawai.dataAnak.length})
-                </h3>
-                {selectedItem.pegawai.dataAnak.length === 0 ? (
-                  <p className="mt-1 text-xs text-stone-600">Tidak ada data anak.</p>
-                ) : (
-                  <ul className="mt-1.5 space-y-1.5">
-                    {selectedItem.pegawai.dataAnak.map((child) => (
-                      <li
-                        key={child.idAnak}
-                        className="rounded-lg border border-stone-200 p-2.5 text-xs"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-1">
-                          <span className="font-semibold text-[#1C1917]">
-                            Anak ke-{child.anakKe}: {child.namaLengkap} ({child.statusAnak})
-                          </span>
-                          <span
-                            className={cn(
-                              'rounded border px-1.5 py-0.5 text-[11px] font-semibold',
-                              child.berhakTunjAnak
-                                ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                : 'border-amber-200 bg-amber-50 text-amber-900',
-                            )}
-                          >
-                            {child.berhakTunjAnak
-                              ? `Berhak (Prioritas ${child.urutanPrioritas ?? '-'})`
-                              : child.urutanPrioritas && child.urutanPrioritas >= 3
-                                ? `Cadangan (Urutan ${child.urutanPrioritas})`
-                                : 'Tidak Berhak'}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-stone-600">
-                          Lahir: {formatDateId(child.tanggalLahir)} | {child.statusPernikahan} |{' '}
-                          Verifikasi: {child.statusVerifikasi}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+              <div className="space-y-3 border-t border-[#E5E7EB] pt-4">
+                <div>
+                  <h3 className="text-[11px] font-semibold tracking-wider text-[#4B5563] uppercase">
+                    Kartu Keluarga Aktif
+                  </h3>
+                  {activeKk ? (
+                    <div className="mt-1.5 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-3 text-[12px] text-[#111827]">
+                      <p className="font-semibold">
+                        No. KK:{' '}
+                        <span className="font-mono tabular-nums">{activeKk.noKk}</span>
+                      </p>
+                      <p className="mt-0.5 text-[#374151]">
+                        Kepala Keluarga: {activeKk.namaKepalaKeluarga}
+                      </p>
+                      <p className="mt-0.5 text-[#4B5563]">
+                        {activeKk.alamatKk}, {activeKk.kelurahanKecamatan}, {activeKk.kotaProvinsi}
+                      </p>
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-[12px] text-[#6B7280]">Belum ada Kartu Keluarga aktif.</p>
+                  )}
+                </div>
+
+                <div>
+                  <h3 className="text-[11px] font-semibold tracking-wider text-[#4B5563] uppercase">
+                    Data Pasangan ({selectedItem.pegawai.dataPasangan.length})
+                  </h3>
+                  {selectedItem.pegawai.dataPasangan.length === 0 ? (
+                    <p className="mt-1 text-[12px] text-[#6B7280]">Tidak ada data pasangan.</p>
+                  ) : (
+                    <ul className="mt-1.5 space-y-1.5">
+                      {selectedItem.pegawai.dataPasangan.map((spouse) => (
+                        <li
+                          key={spouse.idPasangan}
+                          className="rounded-lg border border-[#E5E7EB] p-2.5 text-[12px]"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="font-semibold text-[#111827]">
+                              {spouse.namaLengkap} ({spouse.statusHubungan})
+                            </span>
+                            <StatusBadge tone={spouse.berhakTunjIstri ? 'success' : 'neutral'}>
+                              {spouse.berhakTunjIstri ? 'Berhak Tunj. Istri' : 'Tidak Berhak'}
+                            </StatusBadge>
+                          </div>
+                          <p className="mt-1 text-[#4B5563]">
+                            {spouse.statusPerkawinan} · {spouse.statusHidup} · Verifikasi:{' '}
+                            {spouse.statusVerifikasi}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div>
+                  <h3 className="text-[11px] font-semibold tracking-wider text-[#4B5563] uppercase">
+                    Data Anak ({selectedItem.pegawai.dataAnak.length})
+                  </h3>
+                  {selectedItem.pegawai.dataAnak.length === 0 ? (
+                    <p className="mt-1 text-[12px] text-[#6B7280]">Tidak ada data anak.</p>
+                  ) : (
+                    <ul className="mt-1.5 space-y-1.5">
+                      {selectedItem.pegawai.dataAnak.map((child) => (
+                        <li
+                          key={child.idAnak}
+                          className="rounded-lg border border-[#E5E7EB] p-2.5 text-[12px]"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="font-semibold text-[#111827]">
+                              Anak ke-{child.anakKe}: {child.namaLengkap} ({child.statusAnak})
+                            </span>
+                            <StatusBadge
+                              tone={
+                                child.berhakTunjAnak
+                                  ? 'success'
+                                  : child.urutanPrioritas && child.urutanPrioritas >= 3
+                                    ? 'info'
+                                    : 'warning'
+                              }
+                            >
+                              {child.berhakTunjAnak
+                                ? `Berhak (Prioritas ${child.urutanPrioritas ?? '-'})`
+                                : child.urutanPrioritas && child.urutanPrioritas >= 3
+                                  ? `Cadangan (Urutan ${child.urutanPrioritas})`
+                                  : 'Tidak Berhak'}
+                            </StatusBadge>
+                          </div>
+                          <p className="mt-1 tabular-nums text-[#4B5563]">
+                            Lahir: {formatDateId(child.tanggalLahir)} · {child.statusPernikahan} · Verifikasi:{' '}
+                            {child.statusVerifikasi}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </div>
             </div>
 
             {!isReadOnly && (
-              <div className="flex flex-col gap-2.5 border-t border-stone-200 pt-4 sm:flex-row">
-                <button
-                  type="button"
-                  disabled={actionLoading}
-                  onClick={() => void handleApprove()}
-                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-[#0D655E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2 disabled:opacity-60"
-                >
-                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  <span>{actionLoading ? 'Memproses...' : 'Setujui & Verifikasi'}</span>
-                </button>
+              <div className="flex flex-col gap-2.5 border-t border-[#E5E7EB] pt-4 sm:flex-row">
                 <button
                   type="button"
                   disabled={actionLoading}
@@ -594,10 +604,19 @@ export function SideBySideReview({
                     setRejectError(null);
                     setRejectModalOpen(true);
                   }}
-                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-rose-300 bg-white px-4 py-2.5 text-sm font-semibold text-rose-800 transition-colors hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2 disabled:opacity-60"
+                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-[#FCA5A5] bg-white px-4 py-2.5 text-[13px] font-medium text-[#991B1B] transition-colors hover:bg-[#FEE2E2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] disabled:opacity-60"
                 >
-                  <XCircle className="h-4 w-4" aria-hidden="true" />
+                  <XCircle className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                   <span>Kembalikan Revisi</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={actionLoading}
+                  onClick={() => void handleApprove()}
+                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#111827] px-4 py-2.5 text-[13px] font-medium text-white transition-colors hover:bg-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] focus-visible:ring-offset-2 disabled:opacity-60"
+                >
+                  <CheckCircle2 className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{actionLoading ? 'Memproses...' : 'Setujui & Verifikasi'}</span>
                 </button>
               </div>
             )}
@@ -605,13 +624,14 @@ export function SideBySideReview({
 
           <section
             aria-label="Panel Kanan: Pratinjau Dokumen Legal"
-            className="flex flex-col rounded-xl border border-stone-200 bg-white p-5 lg:col-span-7"
+            className="flex flex-col overflow-hidden rounded-xl border border-[#E5E7EB] bg-[#F6F6F7] lg:col-span-7"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] bg-white px-4 py-2.5">
               <div className="flex items-center gap-2">
-                <FileText className="h-4 w-4 text-[#0F766E]" aria-hidden="true" />
-                <h3 className="text-sm font-semibold text-[#1C1917]">
-                  Pratinjau Dokumen Legal ({zoomPercent}%)
+                <FileText className="h-4 w-4 text-[#4B5563]" strokeWidth={1.75} aria-hidden="true" />
+                <h3 className="text-[13px] font-semibold text-[#111827]">
+                  Pratinjau Dokumen Terenkripsi (MinIO ·{' '}
+                  <span className="tabular-nums">{zoomPercent}%</span>)
                 </h3>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -620,18 +640,18 @@ export function SideBySideReview({
                   onClick={() => setZoomPercent((z) => Math.max(50, z - 25))}
                   disabled={!previewUrl || zoomPercent <= 50}
                   aria-label="Perkecil pratinjau dokumen"
-                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-stone-300 bg-white text-[#1C1917] hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:opacity-50"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-[#111827] hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] disabled:opacity-50"
                 >
-                  <ZoomOut className="h-4 w-4" aria-hidden="true" />
+                  <ZoomOut className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setZoomPercent(100)}
                   disabled={!previewUrl}
                   aria-label="Reset zoom ke 100 persen"
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-semibold text-[#1C1917] hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-[12px] font-medium tabular-nums text-[#111827] hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] disabled:opacity-50"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                   <span>100%</span>
                 </button>
                 <button
@@ -639,46 +659,46 @@ export function SideBySideReview({
                   onClick={() => setZoomPercent((z) => Math.min(250, z + 25))}
                   disabled={!previewUrl || zoomPercent >= 250}
                   aria-label="Perbesar pratinjau dokumen"
-                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-stone-300 bg-white text-[#1C1917] hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:opacity-50"
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white text-[#111827] hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] disabled:opacity-50"
                 >
-                  <ZoomIn className="h-4 w-4" aria-hidden="true" />
+                  <ZoomIn className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   onClick={handleDownloadPreview}
                   disabled={!previewUrl}
                   aria-label="Unduh dokumen legal"
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 text-xs font-semibold text-[#1C1917] hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:opacity-50"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 text-[12px] font-medium text-[#111827] hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] disabled:opacity-50"
                 >
-                  <Download className="h-4 w-4" aria-hidden="true" />
+                  <Download className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                   <span>Unduh</span>
                 </button>
               </div>
             </div>
 
-            <div className="mt-4 flex min-h-[420px] flex-1 items-center justify-center overflow-auto rounded-lg border border-stone-200 bg-[#F8F7F4] p-3">
+            <div className="flex min-h-[420px] flex-1 items-center justify-center overflow-auto p-4">
               {previewLoading && (
                 <div className="text-center">
-                  <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-stone-300 border-t-[#0F766E]" />
-                  <p className="mt-2 text-xs text-stone-700">
+                  <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-[#D1D5DB] border-t-[#111827]" />
+                  <p className="mt-2 text-[12.5px] text-[#4B5563]">
                     Mengunduh stream dokumen terenkripsi...
                   </p>
                 </div>
               )}
 
               {!previewLoading && previewError && (
-                <div className="max-w-sm rounded-lg border border-rose-200 bg-rose-50 p-4 text-center">
-                  <ShieldAlert className="mx-auto h-6 w-6 text-rose-700" aria-hidden="true" />
-                  <p className="mt-2 text-sm font-semibold text-rose-900">
+                <div className="max-w-sm rounded-xl border border-[#FCA5A5] bg-[#FEE2E2] p-4 text-center">
+                  <ShieldAlert className="mx-auto h-6 w-6 text-[#991B1B]" strokeWidth={1.75} aria-hidden="true" />
+                  <p className="mt-2 text-[13.5px] font-semibold text-[#991B1B]">
                     Pratinjau Tidak Tersedia
                   </p>
-                  <p className="mt-1 text-xs text-rose-800">{previewError}</p>
+                  <p className="mt-1 text-[12px] text-[#991B1B]">{previewError}</p>
                   <button
                     type="button"
                     onClick={() => void loadPreview(selectedItem.idDokumen, selectedItem.mimeType)}
-                    className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs font-semibold text-rose-900 hover:bg-rose-100"
+                    className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#FCA5A5] bg-white px-3.5 py-2 text-[12.5px] font-medium text-[#991B1B] hover:bg-[#FEE2E2]"
                   >
-                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                     <span>Muat Ulang Pratinjau</span>
                   </button>
                 </div>
@@ -693,7 +713,7 @@ export function SideBySideReview({
                     <iframe
                       src={previewUrl}
                       title={`Pratinjau ${selectedItem.jenisDokumen}`}
-                      className="h-full w-full rounded border border-stone-300 bg-white"
+                      className="h-full w-full rounded-lg border border-[#D1D5DB] bg-white"
                     />
                   </div>
                 ) : (
@@ -705,7 +725,7 @@ export function SideBySideReview({
                         width: `${zoomPercent}%`,
                         maxWidth: 'none',
                       }}
-                      className="rounded border border-stone-300 bg-white object-contain shadow-xs"
+                      className="rounded-lg border border-[#D1D5DB] bg-white object-contain shadow-[0_4px_16px_rgba(15,23,42,0.08)]"
                     />
                   </div>
                 )
@@ -720,26 +740,31 @@ export function SideBySideReview({
           role="dialog"
           aria-modal="true"
           aria-labelledby="reject-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setRejectModalOpen(false);
+            }
+          }}
+          className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]"
         >
-          <div className="w-full max-w-md rounded-xl border border-stone-200 bg-white p-5 shadow-lg">
+          <div className="animate-modal-in w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_10px_25px_-5px_rgba(15,23,42,0.10)]">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 id="reject-modal-title" className="text-base font-semibold text-[#1C1917]">
+                <h2 id="reject-modal-title" className="text-[15.5px] font-semibold text-[#111827]">
                   Kembalikan Dokumen untuk Revisi
                 </h2>
-                <p className="mt-1 text-xs text-stone-600">
+                <p className="mt-1 text-[12px] text-[#6B7280]">
                   {selectedItem.pegawai.namaPegawai} ({selectedItem.jenisDokumen}:{' '}
-                  {selectedItem.nomorDokumen})
+                  <span className="font-mono">{selectedItem.nomorDokumen}</span>)
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setRejectModalOpen(false)}
                 aria-label="Tutup dialog revisi"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
               >
-                <X className="h-4 w-4" aria-hidden="true" />
+                <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               </button>
             </div>
 
@@ -747,7 +772,7 @@ export function SideBySideReview({
               <div>
                 <label
                   htmlFor="catatan-revisi"
-                  className="block text-sm font-medium text-[#1C1917]"
+                  className="block text-[12.5px] font-medium text-[#374151]"
                 >
                   Catatan Revisi (Wajib)
                 </label>
@@ -758,12 +783,12 @@ export function SideBySideReview({
                   value={rejectNote}
                   onChange={(e) => setRejectNote(e.target.value)}
                   placeholder="Contoh: Foto halaman tanda tangan pejabat pada Buku Nikah terpotong. Mohon unggah ulang pindaian penuh."
-                  className="mt-1.5 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-[#1C1917] placeholder:text-stone-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                  className="mt-1.5 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
                 />
               </div>
 
               {rejectError && (
-                <p className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                <p className="rounded-lg border border-[#FCA5A5] bg-[#FEE2E2] px-3 py-2 text-[12px] font-medium text-[#991B1B]">
                   {rejectError}
                 </p>
               )}
@@ -772,14 +797,14 @@ export function SideBySideReview({
                 <button
                   type="button"
                   onClick={() => setRejectModalOpen(false)}
-                  className="inline-flex min-h-11 items-center justify-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-[#1C1917] hover:bg-stone-100"
+                  className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white px-4 py-2 text-[13px] font-medium text-[#374151] hover:bg-[#F3F4F6]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={actionLoading}
-                  className="inline-flex min-h-11 items-center justify-center rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
+                  className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[#991B1B] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#7F1D1D] disabled:opacity-60"
                 >
                   {actionLoading ? 'Menyimpan...' : 'Kirim Catatan Revisi'}
                 </button>

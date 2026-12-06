@@ -2,7 +2,9 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import { NIK_KK_REGEX } from '@pt-abc/shared';
-import { CheckCircle2, AlertCircle, Save } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Save } from 'lucide-react';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import { useToast } from '@/components/ui/ToastProvider';
 import { ApiError, apiFetch } from '@/lib/api';
 import { toDateInputValue } from '@/lib/utils';
 import { EssKartuKeluarga } from './types';
@@ -13,6 +15,7 @@ interface KkFormTabProps {
 }
 
 export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
+  const { showToast } = useToast();
   const [noKk, setNoKk] = useState('');
   const [namaKepalaKeluarga, setNamaKepalaKeluarga] = useState('');
   const [alamatKk, setAlamatKk] = useState('');
@@ -61,7 +64,9 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
           tanggal_terbit_kk: tanggalTerbitKk,
         }),
       });
-      setSuccessMessage('Data Kartu Keluarga berhasil disimpan.');
+      const msg = 'Data Kartu Keluarga berhasil disimpan.';
+      setSuccessMessage(msg);
+      showToast(msg, 'success');
       await onSuccess();
     } catch (error) {
       if (error instanceof ApiError) {
@@ -76,26 +81,24 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-base font-semibold text-slate-900">1. Data Kartu Keluarga (KK)</h2>
-          <p className="text-sm text-slate-600">
+          <h2 className="text-[14.5px] font-semibold text-[#111827]">
+            1. Data Kartu Keluarga (KK)
+          </h2>
+          <p className="text-[12.5px] text-[#6B7280]">
             Pastikan Nomor KK tepat 16 digit sesuai dokumen resmi Dukcapil.
           </p>
         </div>
-        {activeKk && (
-          <span className="inline-flex w-fit items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700">
-            KK Aktif Terdata
-          </span>
-        )}
+        {activeKk && <StatusBadge tone="success">KK Aktif Terdata</StatusBadge>}
       </div>
 
       {errorMessage && (
         <div
           role="alert"
-          className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+          className="flex items-start gap-2 rounded-xl border border-[#FCA5A5] bg-[#FEE2E2] p-3 text-[12.5px] font-medium text-[#991B1B]"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span>{errorMessage}</span>
         </div>
       )}
@@ -103,17 +106,17 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
       {successMessage && (
         <div
           role="status"
-          className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700"
+          className="flex items-start gap-2 rounded-xl border border-[#86EFAC] bg-[#DCFCE7] p-3 text-[12.5px] font-medium text-[#166534]"
         >
-          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
           <span>{successMessage}</span>
         </div>
       )}
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div>
-          <label htmlFor="kk-no-kk" className="block text-sm font-medium text-slate-700">
-            Nomor Kartu Keluarga (16 Digit) <span className="text-red-600">*</span>
+          <label htmlFor="kk-no-kk" className="block text-[12px] font-medium text-[#374151]">
+            Nomor Kartu Keluarga (16 Digit) <span className="text-[#991B1B]">*</span>
           </label>
           <input
             id="kk-no-kk"
@@ -124,18 +127,18 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
             value={noKk}
             onChange={(e) => setNoKk(e.target.value.replace(/\D/g, '').slice(0, 16))}
             placeholder="Contoh: 1371051203190004"
-            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 font-mono text-[13px] tabular-nums text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
           />
           {noKk.length > 0 && !isNoKkValid && (
-            <p className="mt-1 text-xs text-red-600">
+            <p className="mt-1 text-[11.5px] font-medium text-[#991B1B]">
               Nomor KK harus tepat 16 digit angka ({noKk.length}/16).
             </p>
           )}
         </div>
 
         <div>
-          <label htmlFor="kk-kepala" className="block text-sm font-medium text-slate-700">
-            Nama Kepala Keluarga <span className="text-red-600">*</span>
+          <label htmlFor="kk-kepala" className="block text-[12px] font-medium text-[#374151]">
+            Nama Kepala Keluarga <span className="text-[#991B1B]">*</span>
           </label>
           <input
             id="kk-kepala"
@@ -145,13 +148,13 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
             value={namaKepalaKeluarga}
             onChange={(e) => setNamaKepalaKeluarga(e.target.value)}
             placeholder="Sesuai Kartu Keluarga"
-            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
           />
         </div>
 
         <div className="sm:col-span-2">
-          <label htmlFor="kk-alamat" className="block text-sm font-medium text-slate-700">
-            Alamat Lengkap KK <span className="text-red-600">*</span>
+          <label htmlFor="kk-alamat" className="block text-[12px] font-medium text-[#374151]">
+            Alamat Lengkap KK <span className="text-[#991B1B]">*</span>
           </label>
           <input
             id="kk-alamat"
@@ -161,13 +164,13 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
             value={alamatKk}
             onChange={(e) => setAlamatKk(e.target.value)}
             placeholder="Jl. Khatib Sulaiman No. 12, RT 01/RW 02"
-            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
           />
         </div>
 
         <div>
-          <label htmlFor="kk-kelurahan" className="block text-sm font-medium text-slate-700">
-            Kelurahan / Kecamatan <span className="text-red-600">*</span>
+          <label htmlFor="kk-kelurahan" className="block text-[12px] font-medium text-[#374151]">
+            Kelurahan / Kecamatan <span className="text-[#991B1B]">*</span>
           </label>
           <input
             id="kk-kelurahan"
@@ -177,13 +180,13 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
             value={kelurahanKecamatan}
             onChange={(e) => setKelurahanKecamatan(e.target.value)}
             placeholder="Contoh: Padang Utara"
-            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
           />
         </div>
 
         <div>
-          <label htmlFor="kk-kota" className="block text-sm font-medium text-slate-700">
-            Kota / Provinsi <span className="text-red-600">*</span>
+          <label htmlFor="kk-kota" className="block text-[12px] font-medium text-[#374151]">
+            Kota / Provinsi <span className="text-[#991B1B]">*</span>
           </label>
           <input
             id="kk-kota"
@@ -193,13 +196,13 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
             value={kotaProvinsi}
             onChange={(e) => setKotaProvinsi(e.target.value)}
             placeholder="Contoh: Padang, Sumatera Barat"
-            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
           />
         </div>
 
         <div>
-          <label htmlFor="kk-tanggal" className="block text-sm font-medium text-slate-700">
-            Tanggal Terbit KK <span className="text-red-600">*</span>
+          <label htmlFor="kk-tanggal" className="block text-[12px] font-medium text-[#374151]">
+            Tanggal Terbit KK <span className="text-[#991B1B]">*</span>
           </label>
           <input
             id="kk-tanggal"
@@ -207,17 +210,17 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
             required
             value={tanggalTerbitKk}
             onChange={(e) => setTanggalTerbitKk(e.target.value)}
-            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] tabular-nums text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
           />
         </div>
 
-        <div className="flex items-end justify-end sm:col-span-2">
+        <div className="flex items-end justify-end pt-2 sm:col-span-2">
           <button
             type="submit"
             disabled={submitting}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#0D655E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#111827] px-4 py-2 text-[13px] font-medium text-white transition-colors hover:bg-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] focus-visible:ring-offset-2 disabled:opacity-60 sm:w-auto"
           >
-            <Save className="h-4 w-4" aria-hidden="true" />
+            <Save className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             <span>{submitting ? 'Menyimpan...' : 'Simpan Data KK'}</span>
           </button>
         </div>

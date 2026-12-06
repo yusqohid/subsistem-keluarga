@@ -1,9 +1,10 @@
 import type { Metadata } from 'next';
+import { ToastProvider } from '@/components/ui/ToastProvider';
 import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Sub-Sistem Informasi Keluarga | PT. ABC',
-  description: 'Portal ESS, Verifikasi HRD & Rekap Kelayakan Tunjangan Keluarga PT. ABC',
+  description: 'Portal ESS, Verifikasi HRD, dan Rekap Kelayakan Tunjangan Keluarga PT. ABC',
 };
 
 export default function RootLayout({
@@ -13,7 +14,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id">
-      <body className="min-h-screen bg-[#F8F7F4] text-[#1C1917] antialiased">{children}</body>
+      <body className="min-h-screen bg-[#F6F6F7] font-sans text-[#111827] antialiased">
+        <ToastProvider>{children}</ToastProvider>
+      </body>
     </html>
   );
 }
