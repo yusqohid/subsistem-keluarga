@@ -202,8 +202,8 @@ test.describe('Critical Flows - Sub-Sistem Informasi Keluarga', () => {
     await page.goto('/hrd');
 
     await expect(page.getByRole('tab', { name: /Antrean Verifikasi/i })).toBeVisible();
-    await expect(page.getByText('Budi Santoso').first()).toBeVisible();
-    await expect(page.getByText('1371051203190004').first()).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Budi Santoso' })).toBeVisible();
+    await expect(page.locator('dd').filter({ hasText: '1371051203190004' }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: /Perbesar pratinjau|Zoom In/i }).or(page.locator('button[aria-label*="Zoom"], button[title*="Zoom"]')).first()).toBeVisible();
 
     const recapTab = page.getByRole('tab', { name: /Rekap & Ekspor/i });
