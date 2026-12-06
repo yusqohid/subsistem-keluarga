@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+import { AdminUsersController } from './admin-users.controller';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './jwt.strategy';
@@ -15,7 +16,7 @@ import { ServiceTokenGuard } from './service-token.guard';
       signOptions: { expiresIn: (process.env.JWT_EXPIRES_IN || '1d') as '1d' },
     }),
   ],
-  controllers: [AuthController],
+  controllers: [AuthController, AdminUsersController],
   providers: [AuthService, JwtStrategy, RolesGuard, ServiceTokenGuard],
   exports: [JwtModule, RolesGuard, ServiceTokenGuard],
 })

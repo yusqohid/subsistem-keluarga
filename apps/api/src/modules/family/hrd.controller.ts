@@ -5,6 +5,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { JwtPayload } from '../auth/jwt.strategy';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import { EligibilityService } from '../eligibility/eligibility.service';
 import { RejectVerificationDto } from './family.dto';
 import { FamilyService } from './family.service';
 
@@ -13,7 +14,10 @@ import { FamilyService } from './family.service';
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('hrd')
 export class HrdController {
-  constructor(private readonly familyService: FamilyService) {}
+  constructor(
+    private readonly familyService: FamilyService,
+    private readonly eligibilityService: EligibilityService,
+  ) {}
 
   @Get('dashboard')
   @Roles(UserRole.HRD, UserRole.PIMPINAN)
@@ -49,5 +53,20 @@ export class HrdController {
     @Body() dto: RejectVerificationDto,
   ) {
     return this.familyService.rejectVerification(id, req.user.username, dto.catatan_revisi);
+  }
+
+  @Post('evaluate-all')
+  @Roles(UserRole.HRD, UserRole.ADMIN)
+  @ApiOperation({
+    summary: 'Jalankan evaluasi kelayakan tunjangan seluruh pegawai secara manual (pre-payroll cut-off)',
+  })
+  @ApiResponse({ status: 200, description: 'Evaluasi kelayakan massal berhasil dijalankan' })
+  async evaluateAll() {
+    await this.eligibilityService.runMonthlyEvaluation();
+    return {
+      status: 'ok',
+      message: 'Evaluasi kelayakan tunjangan seluruh pegawai berhasil dijalankan.',
+      evaluatedAt: new Date().toISOString(),
+    };
   }
 }
