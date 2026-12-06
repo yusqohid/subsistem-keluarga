@@ -126,9 +126,9 @@ export function AppShell({ children, title, requireRoles }: AppShellProps) {
 
   if (checkingAuth) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-        <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white px-5 py-3 text-sm text-slate-600 shadow-sm">
-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-slate-900" />
+      <div className="flex min-h-screen items-center justify-center bg-[#F8F7F4] p-4">
+        <div className="flex items-center gap-3 rounded-xl border border-stone-200 bg-white px-5 py-3 text-sm text-[#1C1917] shadow-sm">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-stone-300 border-t-[#0F766E]" />
           <span>Memeriksa sesi pengguna...</span>
         </div>
       </div>
@@ -136,18 +136,18 @@ export function AppShell({ children, title, requireRoles }: AppShellProps) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <div className="min-h-screen bg-[#F8F7F4] text-[#1C1917]">
+      <header className="sticky top-0 z-30 border-b border-stone-200 bg-white">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900 text-white">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#0F766E] text-white">
               <Users className="h-4 w-4" aria-hidden="true" />
             </div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-slate-900">
+              <p className="truncate text-sm font-semibold text-[#1C1917]">
                 {title || 'Sub-Sistem Informasi Keluarga'}
               </p>
-              <p className="truncate text-xs text-slate-500">PT. ABC</p>
+              <p className="truncate text-xs text-stone-600">PT. ABC</p>
             </div>
           </div>
 
@@ -159,10 +159,10 @@ export function AppShell({ children, title, requireRoles }: AppShellProps) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                  className={`inline-flex min-h-11 items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2 ${
                     isActive
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-[#0F766E] text-white'
+                      : 'text-stone-700 hover:bg-stone-100 hover:text-[#1C1917]'
                   }`}
                 >
                   <Icon className="h-4 w-4" aria-hidden="true" />
@@ -175,8 +175,8 @@ export function AppShell({ children, title, requireRoles }: AppShellProps) {
           <div className="hidden items-center gap-3 md:flex">
             {user && (
               <>
-                <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
-                  <span className="text-sm font-medium text-slate-800">{user.username}</span>
+                <div className="flex items-center gap-2 rounded-lg border border-stone-200 bg-[#F8F7F4] px-3 py-1.5">
+                  <span className="text-sm font-medium text-[#1C1917]">{user.username}</span>
                   <span
                     className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${
                       ROLE_BADGE_CLASS[user.role]
@@ -188,7 +188,7 @@ export function AppShell({ children, title, requireRoles }: AppShellProps) {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-sm font-medium text-[#1C1917] transition-colors hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2"
                 >
                   <LogOut className="h-4 w-4" aria-hidden="true" />
                   <span>Keluar</span>
@@ -200,7 +200,7 @@ export function AppShell({ children, title, requireRoles }: AppShellProps) {
           <button
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="inline-flex items-center justify-center rounded-lg border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 md:hidden"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-stone-300 p-2 text-stone-700 hover:bg-stone-100 hover:text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] focus-visible:ring-offset-2 md:hidden"
             aria-label={mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
             aria-expanded={mobileMenuOpen}
           >
@@ -213,7 +213,7 @@ export function AppShell({ children, title, requireRoles }: AppShellProps) {
         </div>
 
         {mobileMenuOpen && (
-          <div className="border-t border-slate-200 bg-white px-4 py-3 md:hidden">
+          <div className="border-t border-stone-200 bg-white px-4 py-3 md:hidden">
             <div className="space-y-2">
               {visibleNavItems.map((item) => {
                 const Icon = item.icon;
@@ -223,10 +223,10 @@ export function AppShell({ children, title, requireRoles }: AppShellProps) {
                     key={item.href}
                     href={item.href}
                     onClick={() => setMobileMenuOpen(false)}
-                    className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium ${
+                    className={`flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] ${
                       isActive
-                        ? 'bg-slate-900 text-white'
-                        : 'text-slate-700 hover:bg-slate-100'
+                        ? 'bg-[#0F766E] text-white'
+                        : 'text-stone-700 hover:bg-stone-100'
                     }`}
                   >
                     <Icon className="h-4 w-4" aria-hidden="true" />
@@ -236,9 +236,9 @@ export function AppShell({ children, title, requireRoles }: AppShellProps) {
               })}
 
               {user && (
-                <div className="flex items-center justify-between border-t border-slate-100 pt-3">
+                <div className="flex items-center justify-between border-t border-stone-200 pt-3">
                   <div className="flex items-center gap-2">
-                    <span className="text-sm font-medium text-slate-800">{user.username}</span>
+                    <span className="text-sm font-medium text-[#1C1917]">{user.username}</span>
                     <span
                       className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${
                         ROLE_BADGE_CLASS[user.role]
@@ -250,7 +250,7 @@ export function AppShell({ children, title, requireRoles }: AppShellProps) {
                   <button
                     type="button"
                     onClick={handleLogout}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-100"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-stone-300 px-3 py-1.5 text-sm font-medium text-[#1C1917] hover:bg-stone-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
                   >
                     <LogOut className="h-4 w-4" aria-hidden="true" />
                     <span>Keluar</span>

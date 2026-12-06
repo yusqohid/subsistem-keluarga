@@ -1,1 +1,23 @@
 @import "tailwindcss";
+
+@layer base {
+  html,
+  body {
+    background-color: #F8F7F4;
+    color: #1C1917;
+  }
+
+  button:not(:disabled),
+  a[href],
+  select:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+}
