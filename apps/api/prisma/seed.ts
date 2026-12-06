@@ -1,3 +1,4 @@
+import { existsSync } from 'fs';
 import {
   PrismaClient,
   Gender,
@@ -8,6 +9,12 @@ import {
   Role,
 } from '@prisma/client';
 import * as argon2 from 'argon2';
+
+for (const envPath of ['.env', '../../.env']) {
+  if (existsSync(envPath)) {
+    process.loadEnvFile(envPath);
+  }
+}
 
 const prisma = new PrismaClient();
 

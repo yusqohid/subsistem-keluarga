@@ -11,9 +11,11 @@ import { ServiceTokenGuard } from './service-token.guard';
 @Module({
   imports: [
     PassportModule,
-    JwtModule.register({
-      secret: process.env.JWT_SECRET || 'dev_secret_change_in_production',
-      signOptions: { expiresIn: (process.env.JWT_EXPIRES_IN || '1d') as '1d' },
+    JwtModule.registerAsync({
+      useFactory: () => ({
+        secret: process.env.JWT_SECRET || 'dev_secret_change_in_production',
+        signOptions: { expiresIn: (process.env.JWT_EXPIRES_IN || '1d') as '1d' },
+      }),
     }),
   ],
   controllers: [AuthController, AdminUsersController],
