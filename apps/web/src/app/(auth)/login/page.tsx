@@ -3,6 +3,7 @@
 import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { UserRole } from '@pt-abc/shared';
+import { AlertCircle } from 'lucide-react';
 import {
   ApiError,
   apiFetch,
@@ -51,18 +52,35 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4">
-      <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h1 className="text-xl font-semibold text-slate-900">
-          Sub-Sistem Informasi Keluarga
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          PT. ABC — Masuk menggunakan NIP atau username akun
+    <main className="flex min-h-screen items-center justify-center bg-[#F6F6F7] p-4">
+      <div className="w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-8">
+        <div className="flex items-center gap-3">
+          <div
+            aria-hidden="true"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#111827] text-sm font-bold text-white"
+          >
+            K
+          </div>
+          <div>
+            <p className="text-[12px] font-medium text-[#6B7280]">
+              PT. ABC · Modul Penggajian &amp; HRIS
+            </p>
+            <h1 className="text-[20px] font-semibold leading-tight text-[#111827]">
+              Sub-Sistem Informasi Keluarga
+            </h1>
+          </div>
+        </div>
+
+        <p className="mt-3 text-[13px] leading-relaxed text-[#4B5563]">
+          Masuk menggunakan NIP atau username akun untuk mengakses Portal ESS pegawai, verifikasi HRD, atau administrasi sistem.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label htmlFor="username" className="block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="username"
+              className="block text-[12.5px] font-medium text-[#374151]"
+            >
               NIP / Username
             </label>
             <input
@@ -72,13 +90,16 @@ export default function LoginPage() {
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
               placeholder="Contoh: 202104015"
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="block text-sm font-medium text-slate-700">
+            <label
+              htmlFor="password"
+              className="block text-[12.5px] font-medium text-[#374151]"
+            >
               Kata Sandi
             </label>
             <input
@@ -88,23 +109,24 @@ export default function LoginPage() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-slate-900 focus:outline-none"
+              className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             />
           </div>
 
           {error && (
-            <p
+            <div
               role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+              className="flex items-start gap-2 rounded-xl border border-[#FCA5A5] bg-[#FEE2E2] px-3.5 py-2.5 text-[12.5px] font-medium text-[#991B1B]"
             >
-              {error}
-            </p>
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+              <span>{error}</span>
+            </div>
           )}
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+            className="min-h-11 w-full rounded-lg bg-[#111827] px-4 py-2.5 text-[13px] font-medium text-white transition-colors hover:bg-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] focus-visible:ring-offset-2 disabled:opacity-60"
           >
             {loading ? 'Memproses...' : 'Masuk'}
           </button>

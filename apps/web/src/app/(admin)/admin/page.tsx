@@ -1,23 +1,39 @@
 'use client';
 
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { UserRole } from '@pt-abc/shared';
 import {
   AlertCircle,
   CheckCircle2,
+  Database,
+  HardDrive,
   KeyRound,
   Play,
   Plus,
   RefreshCw,
+  Server,
   Shield,
   UserCheck,
   UserX,
   X,
 } from 'lucide-react';
-import { AppShell } from '@/components/AppShell';
+import { AppShell, CommandItem } from '@/components/AppShell';
 import { AdminUserItem } from '@/components/hrd/types';
+import { StatusBadge, StatusTone } from '@/components/ui/StatusBadge';
+import { useToast } from '@/components/ui/ToastProvider';
 import { ApiError, apiFetch } from '@/lib/api';
 import { cn, formatDateId } from '@/lib/utils';
+
+type AdminTabId = 'users' | 'integrasi';
+
+interface IntegrationHealth {
+  status: 'ok' | 'degraded';
+  db: 'connected' | 'disconnected';
+  storage: 'connected' | 'disconnected';
+  last_sync_at: string | null;
+  timestamp: string;
+}
 
 const ASSIGNABLE_ROLES = [
   UserRole.PEGAWAI,
@@ -27,10 +43,73 @@ const ASSIGNABLE_ROLES = [
   UserRole.INTEGRATION,
 ] as const;
 
-export default function AdminPage() {
+const ROLE_TONES: Record<UserRole, StatusTone> = {
+  [UserRole.ADMIN]: 'violet',
+  [UserRole.HRD]: 'info',
+  [UserRole.PEGAWAI]: 'neutral',
+  [UserRole.INTEGRATION]: 'success',
+  [UserRole.PIMPINAN]: 'neutral',
+};
+
+const RBAC_MATRIX = [
+  {
+    role: UserRole.ADMIN,
+    name: 'Admin Sistem',
+    scope: 'Kelola akun RBAC, pemicu evaluasi massal, serta pemantauan integrasi & kesehatan sistem',
+  },
+  {
+    role: UserRole.HRD,
+    name: 'Personalia / HRD',
+    scope: 'Verifikasi dokumen side-by-side, kelola peringatan H-90, rekap & ekspor penggajian',
+  },
+  {
+    role: UserRole.PEGAWAI,
+    name: 'Pegawai PT. ABC',
+    scope: 'Akses mandiri Portal ESS untuk KK, Pasangan, Anak, unggah dokumen, dan lapor peristiwa',
+  },
+  {
+    role: UserRole.INTEGRATION,
+    name: 'Penggajian & Subsistem Lain',
+    scope: 'Akses read-only REST API (/integration/*) dan PostgreSQL Read-Only Views',
+  },
+  {
+    role: UserRole.PIMPINAN,
+    name: 'Pimpinan Perusahaan',
+    scope: 'Pantau KPI dashboard, peringatan H-90, rekap kelayakan, dan audit trail (baca saja)',
+  },
+];
+
+const SAMPLE_INTEGRATION_PAYLOAD = JSON.stringify(
+  {
+    status: 'success',
+    periode: '2026-12',
+    total_records: 5,
+    data: [
+      {
+        nip: '202104015',
+        status_tunj_istri: 'Ya',
+        berhak_tunj_istri: true,
+        anak_berhak: 2,
+        catatan: 'Aktif; Anak ke-3 Cadangan',
+      },
+    ],
+  },
+  null,
+  2,
+);
+
+function AdminPageContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const { showToast } = useToast();
+
+  const [activeTab, setActiveTab] = useState<AdminTabId>('users');
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [usersError, setUsersError] = useState<string | null>(null);
+
+  const [health, setHealth] = useState<IntegrationHealth | null>(null);
+  const [loadingHealth, setLoadingHealth] = useState(true);
 
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
@@ -41,7 +120,7 @@ export default function AdminPage() {
   const [newUsername, setNewUsername] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [newRole, setNewRole] = useState<UserRole>(UserRole.PEGAWAI);
-  const [newNip, setNewNip] = useState('');
+  const [newIdPegawai, setNewIdPegawai] = useState('');
   const [creating, setCreating] = useState(false);
 
   const [resetTarget, setResetTarget] = useState<AdminUserItem | null>(null);
@@ -50,6 +129,21 @@ export default function AdminPage() {
 
   const [togglingId, setTogglingId] = useState<number | null>(null);
   const [evaluatingAll, setEvaluatingAll] = useState(false);
+
+  const tabParam = searchParams.get('tab') as AdminTabId | null;
+  useEffect(() => {
+    if (tabParam === 'users' || tabParam === 'integrasi') {
+      setActiveTab(tabParam);
+    }
+  }, [tabParam]);
+
+  const selectTab = useCallback(
+    (tab: AdminTabId) => {
+      setActiveTab(tab);
+      router.replace(`/admin?tab=${tab}`, { scroll: false });
+    },
+    [router],
+  );
 
   const loadUsers = useCallback(async () => {
     setUsersError(null);
@@ -68,9 +162,22 @@ export default function AdminPage() {
     }
   }, []);
 
+  const loadHealth = useCallback(async () => {
+    setLoadingHealth(true);
+    try {
+      const data = await apiFetch<IntegrationHealth>('/integration/health');
+      setHealth(data);
+    } catch {
+      setHealth(null);
+    } finally {
+      setLoadingHealth(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadUsers();
-  }, [loadUsers]);
+    void loadHealth();
+  }, [loadUsers, loadHealth]);
 
   useEffect(() => {
     if (!createOpen && !resetTarget) {
@@ -89,6 +196,22 @@ export default function AdminPage() {
   async function handleCreateUser(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFeedback(null);
+
+    const parsedPegawaiId = newIdPegawai.trim()
+      ? Number.parseInt(newIdPegawai.trim(), 10)
+      : undefined;
+
+    if (
+      newIdPegawai.trim() &&
+      (parsedPegawaiId === undefined || Number.isNaN(parsedPegawaiId) || parsedPegawaiId < 1)
+    ) {
+      setFeedback({
+        type: 'error',
+        message: 'ID Pegawai harus berupa bilangan bulat positif.',
+      });
+      return;
+    }
+
     setCreating(true);
     try {
       await apiFetch('/admin/users', {
@@ -97,27 +220,22 @@ export default function AdminPage() {
           username: newUsername.trim(),
           password: newPassword,
           role: newRole,
-          ...(newNip.trim() ? { nip: newNip.trim() } : {}),
+          ...(parsedPegawaiId !== undefined ? { idPegawai: parsedPegawaiId } : {}),
         }),
       });
       setCreateOpen(false);
       setNewUsername('');
       setNewPassword('');
-      setNewNip('');
+      setNewIdPegawai('');
       setNewRole(UserRole.PEGAWAI);
-      setFeedback({
-        type: 'success',
-        message: 'Akun pengguna baru berhasil dibuat.',
-      });
+      const msg = 'Akun pengguna baru berhasil dibuat.';
+      setFeedback({ type: 'success', message: msg });
+      showToast(msg, 'success');
       await loadUsers();
     } catch (err) {
-      setFeedback({
-        type: 'error',
-        message:
-          err instanceof ApiError
-            ? err.message
-            : 'Gagal membuat akun pengguna baru.',
-      });
+      const msg =
+        err instanceof ApiError ? err.message : 'Gagal membuat akun pengguna baru.';
+      setFeedback({ type: 'error', message: msg });
     } finally {
       setCreating(false);
     }
@@ -127,25 +245,23 @@ export default function AdminPage() {
     setFeedback(null);
     setTogglingId(user.idUser);
     try {
-      await apiFetch(`/admin/users/${user.idUser}/toggle-active`, {
+      await apiFetch(`/admin/users/${user.idUser}/status`, {
         method: 'PATCH',
         body: JSON.stringify({ isActive: !user.isActive }),
       });
-      setFeedback({
-        type: 'success',
-        message: `Status akun ${user.username} diperbarui menjadi ${
-          !user.isActive ? 'Aktif' : 'Nonaktif'
-        }.`,
-      });
+      const msg = `Status akun ${user.username} diperbarui menjadi ${
+        !user.isActive ? 'Aktif' : 'Nonaktif'
+      }.`;
+      setFeedback({ type: 'success', message: msg });
+      showToast(msg, 'success');
       await loadUsers();
     } catch (err) {
-      setFeedback({
-        type: 'error',
-        message:
-          err instanceof ApiError
-            ? err.message
-            : `Gagal mengubah status aktif akun ${user.username}.`,
-      });
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : `Gagal mengubah status aktif akun ${user.username}.`;
+      setFeedback({ type: 'error', message: msg });
+      showToast(msg, 'error');
     } finally {
       setTogglingId(null);
     }
@@ -160,23 +276,20 @@ export default function AdminPage() {
     setResetting(true);
     try {
       await apiFetch(`/admin/users/${resetTarget.idUser}/reset-password`, {
-        method: 'POST',
-        body: JSON.stringify({ newPassword: resetPasswordValue }),
+        method: 'PATCH',
+        body: JSON.stringify({ password: resetPasswordValue }),
       });
-      setFeedback({
-        type: 'success',
-        message: `Kata sandi untuk akun ${resetTarget.username} berhasil diatur ulang.`,
-      });
+      const msg = `Kata sandi untuk akun ${resetTarget.username} berhasil diatur ulang.`;
+      setFeedback({ type: 'success', message: msg });
+      showToast(msg, 'success');
       setResetTarget(null);
       setResetPasswordValue('');
     } catch (err) {
-      setFeedback({
-        type: 'error',
-        message:
-          err instanceof ApiError
-            ? err.message
-            : `Gagal mengatur ulang kata sandi ${resetTarget.username}.`,
-      });
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : `Gagal mengatur ulang kata sandi ${resetTarget.username}.`;
+      setFeedback({ type: 'error', message: msg });
     } finally {
       setResetting(false);
     }
@@ -190,236 +303,419 @@ export default function AdminPage() {
         '/hrd/evaluate-all',
         { method: 'POST' },
       );
-      setFeedback({
-        type: 'success',
-        message:
-          result?.message ||
-          `Evaluasi kelayakan massal selesai dijalankan${
-            typeof result?.evaluatedCount === 'number'
-              ? ` (${result.evaluatedCount} pegawai diproses)`
-              : ''
-          }.`,
-      });
+      const msg =
+        result?.message ||
+        `Evaluasi kelayakan massal selesai dijalankan${
+          typeof result?.evaluatedCount === 'number'
+            ? ` (${result.evaluatedCount} pegawai diproses)`
+            : ''
+        }.`;
+      setFeedback({ type: 'success', message: msg });
+      showToast(msg, 'success');
     } catch (err) {
-      setFeedback({
-        type: 'error',
-        message:
-          err instanceof ApiError
-            ? err.message
-            : 'Gagal memicu evaluasi kelayakan massal.',
-      });
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : 'Gagal memicu evaluasi kelayakan massal.';
+      setFeedback({ type: 'error', message: msg });
+      showToast(msg, 'error');
     } finally {
       setEvaluatingAll(false);
     }
   }
 
+  const commandItems = useMemo<CommandItem[]>(
+    () => [
+      {
+        id: 'admin-cmd-users',
+        label: 'Akun & Peran RBAC',
+        description: 'Kelola daftar akun pengguna sistem',
+        onSelect: () => selectTab('users'),
+      },
+      {
+        id: 'admin-cmd-integrasi',
+        label: 'Mesin Kelayakan & Integrasi',
+        description: 'Status PostgreSQL, MinIO, dan kontrak REST API',
+        onSelect: () => selectTab('integrasi'),
+      },
+      {
+        id: 'admin-cmd-add-user',
+        label: 'Tambah Akun RBAC',
+        description: 'Buat akun pengguna baru dengan Argon2id',
+        onSelect: () => {
+          selectTab('users');
+          setCreateOpen(true);
+        },
+      },
+    ],
+    [selectTab],
+  );
+
   return (
-    <AppShell title="Panel Admin Sistem" requireRoles={[UserRole.ADMIN]}>
-      <div className="space-y-6">
-        <section className="flex flex-col gap-3 rounded-xl border border-stone-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+    <AppShell
+      title="Administrasi & Integrasi"
+      requireRoles={[UserRole.ADMIN]}
+      commandItems={commandItems}
+    >
+      <div className="space-y-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-lg font-semibold text-[#1C1917] sm:text-xl">
-              Panel Administrasi RBAC & Mesin Kelayakan
+            <h1 className="text-[22px] font-semibold leading-tight tracking-tight text-[#111827]">
+              Administrasi RBAC &amp; Integrasi Sistem
             </h1>
-            <p className="text-sm text-stone-600">
-              Kelola akun pengguna sistem dan jalankan pemicu manual evaluasi kelayakan tunjangan keluarga.
+            <p className="mt-0.5 text-[13px] text-[#6B7280]">
+              Kelola akun pengguna, jalankan evaluasi kelayakan massal, dan pantau kesehatan koneksi antar subsistem.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setCreateOpen(true)}
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0D655E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              disabled={evaluatingAll}
+              onClick={() => void handleEvaluateAll()}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-[13px] font-medium text-[#111827] hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] disabled:opacity-60"
             >
-              <Plus className="h-4 w-4" aria-hidden="true" />
+              <Play className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+              <span>{evaluatingAll ? 'Mengevaluasi...' : 'Evaluasi Massal'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#111827] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
+            >
+              <Plus className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               <span>Tambah Akun</span>
             </button>
           </div>
-        </section>
+        </div>
 
         {feedback && (
           <div
             role="status"
             className={cn(
-              'flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm',
+              'flex items-start gap-2.5 rounded-xl border px-4 py-3 text-[13px] font-medium',
               feedback.type === 'success'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                : 'border-rose-200 bg-rose-50 text-rose-900',
+                ? 'border-[#86EFAC] bg-[#DCFCE7] text-[#166534]'
+                : 'border-[#FCA5A5] bg-[#FEE2E2] text-[#991B1B]',
             )}
           >
             {feedback.type === 'success' ? (
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             ) : (
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" aria-hidden="true" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             )}
             <span>{feedback.message}</span>
           </div>
         )}
 
-        <section className="flex flex-col gap-4 rounded-xl border border-stone-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-[#1C1917]">
-              Pemicu Manual Eligibility Engine
-            </h2>
-            <p className="mt-1 text-sm text-stone-600">
-              Jalankan evaluasi ulang batas usia 20 tahun dan promosi otomatis kuota anak untuk seluruh pegawai secara idempoten.
-            </p>
-          </div>
+        <div
+          role="tablist"
+          aria-label="Menu Administrasi Sistem"
+          className="inline-flex flex-wrap gap-1 rounded-xl border border-[#E5E7EB] bg-[#F3F4F6] p-1"
+        >
           <button
             type="button"
-            disabled={evaluatingAll}
-            onClick={() => void handleEvaluateAll()}
-            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-[#0F766E] bg-white px-4 py-2 text-sm font-semibold text-[#0F766E] transition-colors hover:bg-[#0F766E]/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:opacity-60"
+            role="tab"
+            aria-selected={activeTab === 'users'}
+            onClick={() => selectTab('users')}
+            className={cn(
+              'inline-flex min-h-11 items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]',
+              activeTab === 'users'
+                ? 'bg-white text-[#111827] shadow-[0_1px_2px_rgba(15,23,42,0.05)]'
+                : 'text-[#4B5563] hover:bg-white/60 hover:text-[#111827]',
+            )}
           >
-            <Play className="h-4 w-4" aria-hidden="true" />
-            <span>
-              {evaluatingAll ? 'Menjalankan Evaluasi...' : 'Jalankan Evaluasi Massal'}
-            </span>
+            <Shield className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            <span>Akun &amp; Peran RBAC</span>
           </button>
-        </section>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'integrasi'}
+            onClick={() => selectTab('integrasi')}
+            className={cn(
+              'inline-flex min-h-11 items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]',
+              activeTab === 'integrasi'
+                ? 'bg-white text-[#111827] shadow-[0_1px_2px_rgba(15,23,42,0.05)]'
+                : 'text-[#4B5563] hover:bg-white/60 hover:text-[#111827]',
+            )}
+          >
+            <Server className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            <span>Mesin &amp; Integrasi Subsistem</span>
+          </button>
+        </div>
 
-        <section className="rounded-xl border border-stone-200 bg-white">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-5 py-4">
-            <div className="flex items-center gap-2">
-              <Shield className="h-4 w-4 text-[#0F766E]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[#1C1917]">
-                Daftar Akun Pengguna RBAC
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => void loadUsers()}
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1917] hover:bg-stone-100"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Muat Ulang</span>
-            </button>
-          </div>
+        {activeTab === 'users' && (
+          <div key="users" className="animate-panel-in space-y-5">
+            <section className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] px-5 py-3.5">
+                <div className="flex items-center gap-2">
+                  <Shield className="h-4 w-4 text-[#111827]" strokeWidth={1.75} aria-hidden="true" />
+                  <h2 className="text-[14.5px] font-semibold text-[#111827]">
+                    Daftar Akun Pengguna RBAC
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void loadUsers()}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-[12.5px] font-medium text-[#111827] hover:bg-[#F9FAFB]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Muat Ulang</span>
+                </button>
+              </div>
 
-          {loadingUsers ? (
-            <div className="p-8 text-center">
-              <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-stone-300 border-t-[#0F766E]" />
-              <p className="mt-3 text-sm font-medium text-[#1C1917]">
-                Memuat daftar akun pengguna...
-              </p>
-            </div>
-          ) : usersError ? (
-            <div className="p-6">
-              <div className="rounded-xl border border-rose-200 bg-rose-50 p-4">
-                <div className="flex items-start gap-3">
-                  <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-700" aria-hidden="true" />
-                  <div>
-                    <p className="text-sm font-semibold text-rose-900">
-                      Gagal Memuat Daftar Akun
-                    </p>
-                    <p className="mt-1 text-sm text-rose-800">{usersError}</p>
-                    <button
-                      type="button"
-                      onClick={() => void loadUsers()}
-                      className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm font-medium text-rose-900 hover:bg-rose-100"
-                    >
-                      <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                      <span>Coba Lagi</span>
-                    </button>
+              {loadingUsers ? (
+                <div role="status" className="p-8 text-center">
+                  <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-[#D1D5DB] border-t-[#111827]" />
+                  <p className="mt-3 text-[13px] font-medium text-[#111827]">
+                    Memuat daftar akun pengguna...
+                  </p>
+                </div>
+              ) : usersError ? (
+                <div className="p-6">
+                  <div role="alert" className="rounded-xl border border-[#FCA5A5] bg-[#FEE2E2] p-4">
+                    <div className="flex items-start gap-3">
+                      <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#991B1B]" strokeWidth={1.75} aria-hidden="true" />
+                      <div>
+                        <p className="text-[14px] font-semibold text-[#991B1B]">
+                          Gagal Memuat Daftar Akun
+                        </p>
+                        <p className="mt-1 text-[13px] text-[#991B1B]">{usersError}</p>
+                        <button
+                          type="button"
+                          onClick={() => void loadUsers()}
+                          className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#FCA5A5] bg-white px-4 py-2 text-[13px] font-medium text-[#991B1B] hover:bg-[#FEE2E2]"
+                        >
+                          <RefreshCw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                          <span>Coba Lagi</span>
+                        </button>
+                      </div>
+                    </div>
                   </div>
                 </div>
+              ) : users.length === 0 ? (
+                <div className="p-8 text-center">
+                  <p className="text-[14px] font-semibold text-[#111827]">
+                    Belum Ada Akun Pengguna Terdaftar
+                  </p>
+                  <p className="mt-1 text-[12.5px] text-[#6B7280]">
+                    Gunakan tombol Tambah Akun di atas untuk mendaftarkan pengguna ESS, HRD, atau Pimpinan.
+                  </p>
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full border-collapse text-left text-[13px]">
+                    <thead>
+                      <tr className="border-b border-[#E5E7EB] bg-[#F9FAFB] text-[11px] font-semibold tracking-wider text-[#4B5563] uppercase">
+                        <th className="px-4 py-2.5">Username</th>
+                        <th className="px-3 py-2.5">Peran</th>
+                        <th className="px-3 py-2.5">Pegawai Terhubung</th>
+                        <th className="px-3 py-2.5">Status</th>
+                        <th className="px-3 py-2.5">Dibuat</th>
+                        <th className="px-4 py-2.5 text-right">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F3F4F6] bg-white">
+                      {users.map((user) => (
+                        <tr key={user.idUser} className="transition-colors hover:bg-[#F9FAFB]">
+                          <td className="whitespace-nowrap px-4 py-3 font-medium text-[#111827]">
+                            {user.username}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-3">
+                            <StatusBadge tone={ROLE_TONES[user.role]}>{user.role}</StatusBadge>
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-3 text-[12px] text-[#374151]">
+                            {user.pegawai
+                              ? `${user.pegawai.nip} · ${user.pegawai.namaPegawai} (${user.pegawai.divisi})`
+                              : user.idPegawai
+                                ? `ID Pegawai ${user.idPegawai}`
+                                : 'Akun Non-Pegawai'}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-3">
+                            <StatusBadge
+                              tone={user.isActive ? 'success' : 'danger'}
+                              dot={!user.isActive}
+                            >
+                              {user.isActive ? 'Aktif' : 'Nonaktif'}
+                            </StatusBadge>
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-3 tabular-nums text-[12px] text-[#4B5563]">
+                            {formatDateId(user.createdAt)}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right">
+                            <div className="inline-flex gap-2">
+                              <button
+                                type="button"
+                                disabled={togglingId === user.idUser}
+                                onClick={() => void handleToggleActive(user)}
+                                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-[12px] font-medium text-[#111827] hover:bg-[#F9FAFB] disabled:opacity-60"
+                              >
+                                {user.isActive ? (
+                                  <>
+                                    <UserX className="h-3.5 w-3.5 text-[#991B1B]" strokeWidth={1.75} aria-hidden="true" />
+                                    <span>Nonaktifkan</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <UserCheck className="h-3.5 w-3.5 text-[#166534]" strokeWidth={1.75} aria-hidden="true" />
+                                    <span>Aktifkan</span>
+                                  </>
+                                )}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setResetTarget(user);
+                                  setResetPasswordValue('');
+                                }}
+                                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-[12px] font-medium text-[#111827] hover:bg-[#F9FAFB]"
+                              >
+                                <KeyRound className="h-3.5 w-3.5 text-[#374151]" strokeWidth={1.75} aria-hidden="true" />
+                                <span>Reset Sandi</span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <section className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] px-5 py-3.5">
+                <h2 className="text-[14.5px] font-semibold text-[#111827]">
+                  Matriks 5 Peran RBAC
+                </h2>
+                <span className="text-[12px] text-[#6B7280]">Enkripsi Argon2id · JWT Guard</span>
+              </div>
+              <div className="divide-y divide-[#F3F4F6]">
+                {RBAC_MATRIX.map((item) => (
+                  <div
+                    key={item.role}
+                    className="flex flex-col justify-between gap-2 px-5 py-3.5 sm:flex-row sm:items-center"
+                  >
+                    <div>
+                      <p className="text-[13.5px] font-medium text-[#111827]">{item.name}</p>
+                      <p className="text-[12px] text-[#6B7280]">{item.scope}</p>
+                    </div>
+                    <StatusBadge tone={ROLE_TONES[item.role]} className="self-start sm:self-center">
+                      {item.role}
+                    </StatusBadge>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {activeTab === 'integrasi' && (
+          <div key="integrasi" className="animate-panel-in space-y-5">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className="space-y-2 rounded-xl border border-[#E5E7EB] bg-white p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-[13.5px] font-semibold text-[#111827]">
+                    <Database className="h-4 w-4 text-[#374151]" strokeWidth={1.75} aria-hidden="true" />
+                    PostgreSQL 16
+                  </span>
+                  <StatusBadge
+                    tone={
+                      loadingHealth
+                        ? 'neutral'
+                        : health?.db === 'connected'
+                          ? 'success'
+                          : 'danger'
+                    }
+                  >
+                    {loadingHealth
+                      ? 'Memeriksa...'
+                      : health?.db === 'connected'
+                        ? 'Terhubung'
+                        : 'Terputus'}
+                  </StatusBadge>
+                </div>
+                <p className="font-mono text-[11.5px] text-[#6B7280]">
+                  Views: v_rekap_kelayakan_tunjangan · v_master_detail_keluarga
+                </p>
+              </div>
+
+              <div className="space-y-2 rounded-xl border border-[#E5E7EB] bg-white p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-[13.5px] font-semibold text-[#111827]">
+                    <HardDrive className="h-4 w-4 text-[#374151]" strokeWidth={1.75} aria-hidden="true" />
+                    MinIO Vault (S3)
+                  </span>
+                  <StatusBadge
+                    tone={
+                      loadingHealth
+                        ? 'neutral'
+                        : health?.storage === 'connected'
+                          ? 'success'
+                          : 'danger'
+                    }
+                  >
+                    {loadingHealth
+                      ? 'Memeriksa...'
+                      : health?.storage === 'connected'
+                        ? 'Terhubung'
+                        : 'Terputus'}
+                  </StatusBadge>
+                </div>
+                <p className="font-mono text-[11.5px] text-[#6B7280]">
+                  Bucket privat terenkripsi · GET /api/v1/documents/:id/preview
+                </p>
+              </div>
+
+              <div className="space-y-2 rounded-xl border border-[#E5E7EB] bg-white p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-2 text-[13.5px] font-semibold text-[#111827]">
+                    <Server className="h-4 w-4 text-[#374151]" strokeWidth={1.75} aria-hidden="true" />
+                    Sinkronisasi Induk
+                  </span>
+                  <StatusBadge tone={health?.status === 'ok' ? 'success' : 'warning'}>
+                    {health?.status === 'ok' ? 'Siap' : 'Periksa'}
+                  </StatusBadge>
+                </div>
+                <p className="tabular-nums text-[12px] text-[#6B7280]">
+                  Sinkron terakhir:{' '}
+                  {health?.last_sync_at ? formatDateId(health.last_sync_at) : 'Belum ada data sinkron'}
+                </p>
               </div>
             </div>
-          ) : users.length === 0 ? (
-            <div className="p-8 text-center">
-              <p className="text-sm font-semibold text-[#1C1917]">
-                Belum Ada Akun Pengguna Terdaftar
+
+            <section className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-[14.5px] font-semibold text-[#111827]">
+                    Pemicu Manual Eligibility Engine
+                  </h2>
+                  <p className="mt-0.5 text-[12.5px] text-[#6B7280]">
+                    Jalankan evaluasi ulang batas usia 20 tahun dan auto-promosi kuota 2 anak untuk seluruh pegawai secara idempoten.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={evaluatingAll}
+                  onClick={() => void handleEvaluateAll()}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#111827] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#1F2937] disabled:opacity-60"
+                >
+                  <Play className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{evaluatingAll ? 'Menjalankan Evaluasi...' : 'Jalankan Evaluasi Massal'}</span>
+                </button>
+              </div>
+            </section>
+
+            <div className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-[#111827] p-4 text-[#E5E7EB]">
+              <p className="mb-2 font-mono text-[11.5px] text-[#D1D5DB]">
+                Contoh Payload Kontrak Integrasi · GET /api/v1/integration/payroll-recap
               </p>
-              <p className="mt-1 text-xs text-stone-600">
-                Gunakan tombol Tambah Akun di atas untuk mendaftarkan pengguna ESS, HRD, atau Pimpinan.
-              </p>
+              <pre className="font-mono text-[12px] leading-relaxed">
+                {SAMPLE_INTEGRATION_PAYLOAD}
+              </pre>
             </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-stone-200 text-left text-sm">
-                <thead className="bg-[#F8F7F4] text-xs font-semibold uppercase tracking-wide text-stone-600">
-                  <tr>
-                    <th className="px-4 py-3">Username</th>
-                    <th className="px-4 py-3">Peran</th>
-                    <th className="px-4 py-3">Pegawai Terhubung</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Dibuat</th>
-                    <th className="px-4 py-3 text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-200 bg-white">
-                  {users.map((user) => (
-                    <tr key={user.idUser} className="hover:bg-[#F8F7F4]/60">
-                      <td className="whitespace-nowrap px-4 py-3 font-semibold text-[#1C1917]">
-                        {user.username}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <span className="inline-flex rounded-md border border-stone-300 bg-[#F8F7F4] px-2 py-0.5 text-xs font-semibold text-[#1C1917]">
-                          {user.role}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-stone-700">
-                        {user.pegawai
-                          ? `${user.pegawai.nip} : ${user.pegawai.namaPegawai} (${user.pegawai.divisi})`
-                          : user.idPegawai
-                            ? `ID Pegawai ${user.idPegawai}`
-                            : 'Akun Non-Pegawai'}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <span
-                          className={cn(
-                            'inline-flex rounded-md border px-2 py-0.5 text-xs font-semibold',
-                            user.isActive
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                              : 'border-rose-200 bg-rose-50 text-rose-800',
-                          )}
-                        >
-                          {user.isActive ? 'Aktif' : 'Nonaktif'}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-xs text-stone-600">
-                        {formatDateId(user.createdAt)}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right">
-                        <div className="inline-flex gap-2">
-                          <button
-                            type="button"
-                            disabled={togglingId === user.idUser}
-                            onClick={() => void handleToggleActive(user)}
-                            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-stone-100 disabled:opacity-60"
-                          >
-                            {user.isActive ? (
-                              <>
-                                <UserX className="h-3.5 w-3.5 text-rose-700" aria-hidden="true" />
-                                <span>Nonaktifkan</span>
-                              </>
-                            ) : (
-                              <>
-                                <UserCheck className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-                                <span>Aktifkan</span>
-                              </>
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setResetTarget(user);
-                              setResetPasswordValue('');
-                            }}
-                            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#1C1917] hover:bg-stone-100"
-                          >
-                            <KeyRound className="h-3.5 w-3.5 text-[#0F766E]" aria-hidden="true" />
-                            <span>Reset Sandi</span>
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+          </div>
+        )}
       </div>
 
       {createOpen && (
@@ -427,20 +723,25 @@ export default function AdminPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="create-user-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setCreateOpen(false);
+            }
+          }}
+          className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]"
         >
-          <div className="w-full max-w-md rounded-xl border border-stone-200 bg-white p-5 shadow-lg">
+          <div className="animate-modal-in w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_10px_25px_-5px_rgba(15,23,42,0.10)]">
             <div className="flex items-start justify-between gap-3">
-              <h2 id="create-user-title" className="text-base font-semibold text-[#1C1917]">
+              <h2 id="create-user-title" className="text-[15.5px] font-semibold text-[#111827]">
                 Tambah Akun Pengguna RBAC
               </h2>
               <button
                 type="button"
                 onClick={() => setCreateOpen(false)}
                 aria-label="Tutup dialog tambah akun"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
               >
-                <X className="h-4 w-4" aria-hidden="true" />
+                <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               </button>
             </div>
 
@@ -448,7 +749,7 @@ export default function AdminPage() {
               <div>
                 <label
                   htmlFor="create-username"
-                  className="block text-sm font-medium text-[#1C1917]"
+                  className="block text-[12px] font-medium text-[#374151]"
                 >
                   Username
                 </label>
@@ -458,37 +759,37 @@ export default function AdminPage() {
                   required
                   value={newUsername}
                   onChange={(e) => setNewUsername(e.target.value)}
-                  className="mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                  className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="create-password"
-                  className="block text-sm font-medium text-[#1C1917]"
+                  className="block text-[12px] font-medium text-[#374151]"
                 >
-                  Kata Sandi Awal
+                  Kata Sandi Awal (min. 8 karakter)
                 </label>
                 <input
                   id="create-password"
                   type="password"
                   required
-                  minLength={6}
+                  minLength={8}
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
-                  className="mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                  className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
                 />
               </div>
 
               <div>
-                <label htmlFor="create-role" className="block text-sm font-medium text-[#1C1917]">
+                <label htmlFor="create-role" className="block text-[12px] font-medium text-[#374151]">
                   Peran RBAC
                 </label>
                 <select
                   id="create-role"
                   value={newRole}
                   onChange={(e) => setNewRole(e.target.value as UserRole)}
-                  className="mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                  className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
                 >
                   {ASSIGNABLE_ROLES.map((r) => (
                     <option key={r} value={r}>
@@ -499,31 +800,35 @@ export default function AdminPage() {
               </div>
 
               <div>
-                <label htmlFor="create-nip" className="block text-sm font-medium text-[#1C1917]">
-                  NIP Pegawai (Opsional, wajib untuk PEGAWAI)
-                </label>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="create-id-pegawai" className="block text-[12px] font-medium text-[#374151]">
+                    ID Pegawai
+                  </label>
+                  <span className="text-[11px] font-medium text-[#6B7280]">Opsional</span>
+                </div>
                 <input
-                  id="create-nip"
-                  type="text"
-                  value={newNip}
-                  onChange={(e) => setNewNip(e.target.value)}
-                  placeholder="Contoh: 10001"
-                  className="mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                  id="create-id-pegawai"
+                  type="number"
+                  min={1}
+                  value={newIdPegawai}
+                  onChange={(e) => setNewIdPegawai(e.target.value)}
+                  placeholder="Contoh: 1"
+                  className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] tabular-nums text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
                 />
               </div>
 
-              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={() => setCreateOpen(false)}
-                  className="inline-flex min-h-11 items-center justify-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-[#1C1917] hover:bg-stone-100"
+                  className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white px-4 py-2 text-[13px] font-medium text-[#374151] hover:bg-[#F3F4F6]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={creating}
-                  className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0D655E] disabled:opacity-60"
+                  className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[#111827] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#1F2937] disabled:opacity-60"
                 >
                   {creating ? 'Menyimpan...' : 'Simpan Akun'}
                 </button>
@@ -538,15 +843,20 @@ export default function AdminPage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="reset-password-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-950/50 p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setResetTarget(null);
+            }
+          }}
+          className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]"
         >
-          <div className="w-full max-w-md rounded-xl border border-stone-200 bg-white p-5 shadow-lg">
+          <div className="animate-modal-in w-full max-w-md rounded-2xl border border-[#E5E7EB] bg-white p-5 shadow-[0_10px_25px_-5px_rgba(15,23,42,0.10)]">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h2 id="reset-password-title" className="text-base font-semibold text-[#1C1917]">
+                <h2 id="reset-password-title" className="text-[15.5px] font-semibold text-[#111827]">
                   Reset Kata Sandi
                 </h2>
-                <p className="mt-1 text-xs text-stone-600">
+                <p className="mt-1 text-[12px] text-[#6B7280]">
                   Akun: {resetTarget.username} ({resetTarget.role})
                 </p>
               </div>
@@ -554,9 +864,9 @@ export default function AdminPage() {
                 type="button"
                 onClick={() => setResetTarget(null)}
                 aria-label="Tutup dialog reset sandi"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
               >
-                <X className="h-4 w-4" aria-hidden="true" />
+                <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               </button>
             </div>
 
@@ -564,33 +874,33 @@ export default function AdminPage() {
               <div>
                 <label
                   htmlFor="reset-password-input"
-                  className="block text-sm font-medium text-[#1C1917]"
+                  className="block text-[12px] font-medium text-[#374151]"
                 >
-                  Kata Sandi Baru (min. 6 karakter)
+                  Kata Sandi Baru (min. 8 karakter)
                 </label>
                 <input
                   id="reset-password-input"
                   type="password"
                   required
-                  minLength={6}
+                  minLength={8}
                   value={resetPasswordValue}
                   onChange={(e) => setResetPasswordValue(e.target.value)}
-                  className="mt-1 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                  className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
                 />
               </div>
 
-              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                 <button
                   type="button"
                   onClick={() => setResetTarget(null)}
-                  className="inline-flex min-h-11 items-center justify-center rounded-lg border border-stone-300 bg-white px-4 py-2 text-sm font-medium text-[#1C1917] hover:bg-stone-100"
+                  className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white px-4 py-2 text-[13px] font-medium text-[#374151] hover:bg-[#F3F4F6]"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={resetting}
-                  className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0D655E] disabled:opacity-60"
+                  className="inline-flex min-h-11 items-center justify-center rounded-lg bg-[#111827] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#1F2937] disabled:opacity-60"
                 >
                   {resetting ? 'Memproses...' : 'Simpan Sandi Baru'}
                 </button>
@@ -600,5 +910,21 @@ export default function AdminPage() {
         </div>
       )}
     </AppShell>
+  );
+}
+
+export default function AdminPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#F6F6F7] p-4">
+          <div className="rounded-xl border border-[#E5E7EB] bg-white px-5 py-3 text-[13px] font-medium text-[#111827]">
+            Memuat panel administrasi...
+          </div>
+        </div>
+      }
+    >
+      <AdminPageContent />
+    </Suspense>
   );
 }

@@ -2,7 +2,9 @@
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Send, X } from 'lucide-react';
+import { useToast } from '@/components/ui/ToastProvider';
 import { ApiError, apiFetch } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { EssAnak, EssPasangan } from './types';
 
 export type ReportableEventType = 'MENIKAH' | 'LAHIR' | 'CERAI' | 'WAFAT';
@@ -19,10 +21,10 @@ interface EventReportModalProps {
 }
 
 const EVENT_OPTIONS: { value: ReportableEventType; label: string }[] = [
+  { value: 'LAHIR', label: 'Kelahiran' },
   { value: 'MENIKAH', label: 'Menikah' },
-  { value: 'LAHIR', label: 'Kelahiran Anak' },
-  { value: 'CERAI', label: 'Perceraian' },
-  { value: 'WAFAT', label: 'Wafat / Meninggal Dunia' },
+  { value: 'CERAI', label: 'Cerai' },
+  { value: 'WAFAT', label: 'Wafat' },
 ];
 
 export function EventReportModal({
@@ -34,6 +36,7 @@ export function EventReportModal({
   initialEntityType,
   initialEntityId,
 }: EventReportModalProps) {
+  const { showToast } = useToast();
   const [tipeEntitas, setTipeEntitas] = useState<EventEntityType>(
     initialEntityType ?? (spouses.length > 0 ? 'PASANGAN' : 'ANAK'),
   );
@@ -65,6 +68,7 @@ export function EventReportModal({
     setErrorMessage(null);
     const nextType = initialEntityType ?? (spouses.length > 0 ? 'PASANGAN' : 'ANAK');
     setTipeEntitas(nextType);
+    setJenisPeristiwa(nextType === 'PASANGAN' ? 'CERAI' : 'MENIKAH');
 
     if (initialEntityId) {
       setIdEntitas(String(initialEntityId));
@@ -76,6 +80,19 @@ export function EventReportModal({
       setIdEntitas('');
     }
   }, [open, initialEntityType, initialEntityId, spouses, childrenList]);
+
+  useEffect(() => {
+    if (!open) {
+      return;
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose]);
 
   if (!open) {
     return null;
@@ -103,6 +120,7 @@ export function EventReportModal({
           keterangan: keterangan.trim() || undefined,
         }),
       });
+      showToast('Laporan peristiwa masuk antrean verifikasi HRD.', 'success');
       await onSuccess();
       onClose();
     } catch (error) {
@@ -121,23 +139,30 @@ export function EventReportModal({
       role="dialog"
       aria-modal="true"
       aria-label="Laporkan Peristiwa Keluarga"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+      className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[2px]"
     >
-      <div className="w-full max-w-lg rounded-2xl bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+      <div className="animate-modal-in w-full max-w-xl overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-[0_10px_25px_-5px_rgba(15,23,42,0.10)]">
+        <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-4">
           <div>
-            <h3 className="text-base font-semibold text-slate-900">Laporkan Peristiwa Keluarga</h3>
-            <p className="text-xs text-slate-500">
-              Laporan akan diteruskan ke antrean verifikasi HRD tanpa menghapus data historis.
+            <h3 className="text-[15.5px] font-semibold text-[#111827]">
+              Laporkan Peristiwa Keluarga
+            </h3>
+            <p className="text-[12px] text-[#6B7280]">
+              Laporan diteruskan ke antrean verifikasi HRD dan dicatat pada audit trail tanpa menghapus data historis.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Tutup modal"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
           >
-            <X className="h-5 w-5" aria-hidden="true" />
+            <X className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
 
@@ -145,17 +170,44 @@ export function EventReportModal({
           {errorMessage && (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+              className="flex items-start gap-2 rounded-xl border border-[#FCA5A5] bg-[#FEE2E2] p-3 text-[12.5px] font-medium text-[#991B1B]"
             >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
               <span>{errorMessage}</span>
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <span className="mb-1.5 block text-[12px] font-medium text-[#374151]">
+              Jenis Peristiwa <span className="text-[#991B1B]">*</span>
+            </span>
+            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+              {EVENT_OPTIONS.map((opt) => {
+                const active = jenisPeristiwa === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setJenisPeristiwa(opt.value)}
+                    className={cn(
+                      'min-h-11 rounded-lg border px-2 py-2 text-[12.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]',
+                      active
+                        ? 'border-[#111827] bg-[#111827] text-white'
+                        : 'border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F9FAFB]',
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
             <div>
-              <label htmlFor="event-tipe" className="block text-sm font-medium text-slate-700">
-                Kategori Anggota <span className="text-red-600">*</span>
+              <label htmlFor="event-tipe" className="block text-[12px] font-medium text-[#374151]">
+                Kategori Anggota <span className="text-[#991B1B]">*</span>
               </label>
               <select
                 id="event-tipe"
@@ -169,7 +221,7 @@ export function EventReportModal({
                     setIdEntitas(childrenList[0] ? String(childrenList[0].idAnak) : '');
                   }
                 }}
-                className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+                className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
               >
                 <option value="PASANGAN">Pasangan</option>
                 <option value="ANAK">Anak</option>
@@ -177,34 +229,30 @@ export function EventReportModal({
             </div>
 
             <div>
-              <label htmlFor="event-jenis" className="block text-sm font-medium text-slate-700">
-                Jenis Peristiwa <span className="text-red-600">*</span>
+              <label htmlFor="event-tanggal" className="block text-[12px] font-medium text-[#374151]">
+                Tanggal Efektif <span className="text-[#991B1B]">*</span>
               </label>
-              <select
-                id="event-jenis"
-                value={jenisPeristiwa}
-                onChange={(e) => setJenisPeristiwa(e.target.value as ReportableEventType)}
-                className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
-              >
-                {EVENT_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
+              <input
+                id="event-tanggal"
+                type="date"
+                required
+                value={tanggalEfektif}
+                onChange={(e) => setTanggalEfektif(e.target.value)}
+                className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] tabular-nums text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
+              />
             </div>
           </div>
 
           <div>
-            <label htmlFor="event-entitas" className="block text-sm font-medium text-slate-700">
-              Anggota Keluarga Terkait <span className="text-red-600">*</span>
+            <label htmlFor="event-entitas" className="block text-[12px] font-medium text-[#374151]">
+              Anggota Keluarga Terkait <span className="text-[#991B1B]">*</span>
             </label>
             <select
               id="event-entitas"
               required
               value={idEntitas}
               onChange={(e) => setIdEntitas(e.target.value)}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             >
               {entityOptions.length === 0 ? (
                 <option value="">Tidak ada data {tipeEntitas.toLowerCase()}</option>
@@ -219,47 +267,36 @@ export function EventReportModal({
           </div>
 
           <div>
-            <label htmlFor="event-tanggal" className="block text-sm font-medium text-slate-700">
-              Tanggal Efektif Peristiwa <span className="text-red-600">*</span>
-            </label>
-            <input
-              id="event-tanggal"
-              type="date"
-              required
-              value={tanggalEfektif}
-              onChange={(e) => setTanggalEfektif(e.target.value)}
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
-            />
-          </div>
-
-          <div>
-            <label htmlFor="event-keterangan" className="block text-sm font-medium text-slate-700">
-              Keterangan / Nomor Akta Pendukung
-            </label>
+            <div className="flex items-center justify-between">
+              <label htmlFor="event-keterangan" className="block text-[12px] font-medium text-[#374151]">
+                Keterangan / Nomor Akta Pendukung
+              </label>
+              <span className="text-[11px] font-medium text-[#6B7280]">Opsional</span>
+            </div>
             <textarea
               id="event-keterangan"
-              rows={3}
+              rows={2}
               value={keterangan}
               onChange={(e) => setKeterangan(e.target.value)}
-              placeholder="Contoh: Nomor akta cerai / akta kematian / keterangan tambahan"
-              className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-[#0F766E] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              placeholder="Contoh: Nomor akta cerai / akta kematian / keterangan singkat"
+              className="mt-1.5 block w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             />
           </div>
 
-          <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+          <div className="flex flex-col-reverse gap-2 border-t border-[#E5E7EB] pt-3 sm:flex-row sm:justify-end">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+              className="min-h-11 rounded-lg border border-[#E5E7EB] bg-white px-4 py-2 text-[13px] font-medium text-[#374151] hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={submitting || entityOptions.length === 0}
-              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-medium text-white hover:bg-[#0D655E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E] disabled:opacity-60"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#111827] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] disabled:opacity-60"
             >
-              <Send className="h-4 w-4" aria-hidden="true" />
+              <Send className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
               <span>{submitting ? 'Mengirim...' : 'Kirim Laporan'}</span>
             </button>
           </div>

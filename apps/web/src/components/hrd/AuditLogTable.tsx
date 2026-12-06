@@ -3,11 +3,30 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { DIVISI_LIST, JenisPeristiwa } from '@pt-abc/shared';
 import { AlertCircle, History, RefreshCw, Search } from 'lucide-react';
+import { StatusBadge, StatusTone } from '@/components/ui/StatusBadge';
 import { ApiError, apiFetch } from '@/lib/api';
 import { formatDateId } from '@/lib/utils';
 import { AuditLogItem, AuditLogResponse, PaginationMeta } from './types';
 
 const PERISTIWA_OPTIONS = Object.values(JenisPeristiwa);
+
+function getEventTone(jenis: string): StatusTone {
+  switch (jenis) {
+    case 'VERIFIKASI':
+      return 'success';
+    case 'AUTO_PROMOSI':
+      return 'info';
+    case 'AUTO_CUTOFF_20':
+    case 'WAFAT':
+    case 'CERAI':
+      return 'danger';
+    case 'MENIKAH':
+    case 'LAHIR':
+      return 'warning';
+    default:
+      return 'neutral';
+  }
+}
 
 export function AuditLogTable() {
   const [divisi, setDivisi] = useState('');
@@ -77,12 +96,12 @@ export function AuditLogTable() {
     <div className="space-y-4">
       <form
         onSubmit={handleFilterSubmit}
-        className="grid grid-cols-1 gap-3 rounded-xl border border-stone-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end"
+        className="grid grid-cols-1 gap-3 rounded-xl border border-[#E5E7EB] bg-white p-4 sm:grid-cols-2 lg:grid-cols-4 lg:items-end"
       >
         <div>
           <label
             htmlFor="audit-filter-divisi"
-            className="block text-xs font-semibold uppercase tracking-wide text-stone-600"
+            className="block text-[11px] font-semibold tracking-wider text-[#4B5563] uppercase"
           >
             Divisi
           </label>
@@ -90,7 +109,7 @@ export function AuditLogTable() {
             id="audit-filter-divisi"
             value={divisi}
             onChange={(e) => setDivisi(e.target.value)}
-            className="mt-1.5 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
           >
             <option value="">Semua Divisi</option>
             {DIVISI_LIST.map((item) => (
@@ -104,7 +123,7 @@ export function AuditLogTable() {
         <div>
           <label
             htmlFor="audit-filter-nip"
-            className="block text-xs font-semibold uppercase tracking-wide text-stone-600"
+            className="block text-[11px] font-semibold tracking-wider text-[#4B5563] uppercase"
           >
             NIP Pegawai
           </label>
@@ -113,15 +132,15 @@ export function AuditLogTable() {
             type="text"
             value={nip}
             onChange={(e) => setNip(e.target.value)}
-            placeholder="Contoh: 10001"
-            className="mt-1.5 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-[#1C1917] placeholder:text-stone-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            placeholder="Contoh: 202104015"
+            className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 font-mono text-[13px] tabular-nums text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
           />
         </div>
 
         <div>
           <label
             htmlFor="audit-filter-peristiwa"
-            className="block text-xs font-semibold uppercase tracking-wide text-stone-600"
+            className="block text-[11px] font-semibold tracking-wider text-[#4B5563] uppercase"
           >
             Jenis Peristiwa
           </label>
@@ -129,7 +148,7 @@ export function AuditLogTable() {
             id="audit-filter-peristiwa"
             value={jenisPeristiwa}
             onChange={(e) => setJenisPeristiwa(e.target.value)}
-            className="mt-1.5 min-h-11 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-[#1C1917] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            className="mt-1.5 min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
           >
             <option value="">Semua Peristiwa</option>
             {PERISTIWA_OPTIONS.map((item) => (
@@ -143,9 +162,9 @@ export function AuditLogTable() {
         <div className="flex gap-2">
           <button
             type="submit"
-            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#0F766E] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0D655E] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]"
+            className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-[#111827] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
           >
-            <Search className="h-4 w-4" aria-hidden="true" />
+            <Search className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             <span>Filter</span>
           </button>
           <button
@@ -157,7 +176,7 @@ export function AuditLogTable() {
               setPage(1);
               setAppliedFilters({ divisi: '', nip: '', jenisPeristiwa: '' });
             }}
-            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-sm font-medium text-[#1C1917] hover:bg-stone-100"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-[13px] font-medium text-[#374151] hover:bg-[#F3F4F6]"
           >
             Reset
           </button>
@@ -165,86 +184,86 @@ export function AuditLogTable() {
       </form>
 
       {loading ? (
-        <div className="rounded-xl border border-stone-200 bg-white p-8 text-center">
-          <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-stone-300 border-t-[#0F766E]" />
-          <p className="mt-3 text-sm font-medium text-[#1C1917]">
+        <div role="status" className="rounded-xl border border-[#E5E7EB] bg-white p-8 text-center">
+          <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-[#D1D5DB] border-t-[#111827]" />
+          <p className="mt-3 text-[13px] font-medium text-[#111827]">
             Memuat riwayat audit perubahan keluarga...
           </p>
         </div>
       ) : error ? (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 p-5">
+        <div role="alert" className="rounded-xl border border-[#FCA5A5] bg-[#FEE2E2] p-5">
           <div className="flex items-start gap-3">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-700" aria-hidden="true" />
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#991B1B]" strokeWidth={1.75} aria-hidden="true" />
             <div>
-              <p className="text-sm font-semibold text-rose-900">Gagal Memuat Audit Trail</p>
-              <p className="mt-1 text-sm text-rose-800">{error}</p>
+              <p className="text-[14px] font-semibold text-[#991B1B]">Gagal Memuat Audit Trail</p>
+              <p className="mt-1 text-[13px] text-[#991B1B]">{error}</p>
               <button
                 type="button"
                 onClick={() => void loadAudit(divisi, nip, jenisPeristiwa, page)}
-                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg border border-rose-300 bg-white px-4 py-2 text-sm font-medium text-rose-900 hover:bg-rose-100"
+                className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#FCA5A5] bg-white px-4 py-2 text-[13px] font-medium text-[#991B1B] hover:bg-[#FEE2E2]"
               >
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                <RefreshCw className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
                 <span>Coba Lagi</span>
               </button>
             </div>
           </div>
         </div>
       ) : logs.length === 0 ? (
-        <div className="rounded-xl border border-stone-200 bg-white p-8 text-center">
-          <History className="mx-auto h-8 w-8 text-stone-400" aria-hidden="true" />
-          <h3 className="mt-3 text-base font-semibold text-[#1C1917]">
+        <div className="rounded-xl border border-[#E5E7EB] bg-white p-8 text-center">
+          <History className="mx-auto h-8 w-8 text-[#6B7280]" strokeWidth={1.75} aria-hidden="true" />
+          <h3 className="mt-3 text-[15px] font-semibold text-[#111827]">
             Belum Ada Log Audit Sesuai Filter
           </h3>
-          <p className="mt-1 text-sm text-stone-600">
-            Catatan perubahan kelayakan akan muncul otomatis saat HRD menyetujui dokumen atau Cron Job evaluasi bulanan berjalan.
+          <p className="mt-1 text-[13px] text-[#6B7280]">
+            Catatan perubahan kelayakan tercatat otomatis saat HRD menyetujui dokumen atau Cron Job evaluasi bulanan berjalan.
           </p>
         </div>
       ) : (
-        <div className="rounded-xl border border-stone-200 bg-white">
+        <div className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-stone-200 text-left text-sm">
-              <thead className="bg-[#F8F7F4] text-xs font-semibold uppercase tracking-wide text-stone-600">
-                <tr>
-                  <th className="px-4 py-3">Waktu Catat</th>
-                  <th className="px-4 py-3">Pegawai</th>
-                  <th className="px-4 py-3">Peristiwa</th>
-                  <th className="px-4 py-3">Tgl Efektif</th>
-                  <th className="px-4 py-3">Perubahan Status</th>
-                  <th className="px-4 py-3">Keterangan</th>
+            <table className="min-w-full border-collapse text-left text-[13px]">
+              <thead>
+                <tr className="border-b border-[#E5E7EB] bg-[#F9FAFB] text-[11px] font-semibold tracking-wider text-[#4B5563] uppercase">
+                  <th className="px-4 py-2.5">Waktu Catat</th>
+                  <th className="px-3 py-2.5">Pegawai</th>
+                  <th className="px-3 py-2.5">Peristiwa</th>
+                  <th className="px-3 py-2.5">Tgl Efektif</th>
+                  <th className="px-3 py-2.5">Perubahan Status</th>
+                  <th className="px-4 py-2.5">Keterangan</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-stone-200 bg-white">
+              <tbody className="divide-y divide-[#F3F4F6] bg-white">
                 {logs.map((log) => (
-                  <tr key={log.idRiwayat} className="hover:bg-[#F8F7F4]/60">
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-stone-700">
+                  <tr key={log.idRiwayat} className="transition-colors hover:bg-[#F9FAFB]">
+                    <td className="whitespace-nowrap px-4 py-3 tabular-nums text-[12px] text-[#4B5563]">
                       {formatDateId(log.waktuCatat)}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      <p className="font-semibold text-[#1C1917]">
+                    <td className="whitespace-nowrap px-3 py-3">
+                      <p className="font-medium text-[#111827]">
                         {log.pegawai?.namaPegawai ?? `Pegawai #${log.idPegawai}`}
                       </p>
-                      <p className="font-mono text-xs text-stone-600">
+                      <p className="font-mono text-[11.5px] tabular-nums text-[#6B7280]">
                         {log.pegawai?.nip ? `NIP ${log.pegawai.nip}` : `ID ${log.idPegawai}`}
-                        {log.pegawai?.divisi ? ` | ${log.pegawai.divisi}` : ''}
+                        {log.pegawai?.divisi ? ` · ${log.pegawai.divisi}` : ''}
                       </p>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
-                      <span className="inline-flex rounded-md border border-stone-300 bg-[#F8F7F4] px-2 py-0.5 text-xs font-semibold text-[#1C1917]">
+                    <td className="whitespace-nowrap px-3 py-3">
+                      <StatusBadge tone={getEventTone(log.jenisPeristiwa)}>
                         {log.jenisPeristiwa}
-                      </span>
-                      <p className="mt-0.5 text-xs text-stone-600">
+                      </StatusBadge>
+                      <p className="mt-1 font-mono text-[11px] text-[#6B7280]">
                         {log.tipeEntitas} #{log.idEntitasTerkait}
                       </p>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-stone-700">
+                    <td className="whitespace-nowrap px-3 py-3 tabular-nums text-[12px] text-[#4B5563]">
                       {formatDateId(log.tanggalEfektif)}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs">
-                      <span className="text-stone-600">{log.tunjanganSebelum}</span>
-                      <span className="mx-1.5 text-stone-400">ke</span>
-                      <span className="font-semibold text-[#0F766E]">{log.tunjanganSesudah}</span>
+                    <td className="whitespace-nowrap px-3 py-3 text-[12px]">
+                      <span className="text-[#6B7280]">{log.tunjanganSebelum}</span>
+                      <span className="mx-1.5 text-[#6B7280]">ke</span>
+                      <span className="font-semibold text-[#111827]">{log.tunjanganSesudah}</span>
                     </td>
-                    <td className="max-w-xs px-4 py-3 text-xs text-stone-700">
+                    <td className="max-w-xs px-4 py-3 text-[12px] text-[#374151]">
                       {log.keterangan || '-'}
                     </td>
                   </tr>
@@ -253,30 +272,31 @@ export function AuditLogTable() {
             </table>
           </div>
 
-          {pagination && pagination.total_pages > 1 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 px-4 py-3 text-xs text-stone-600">
-              <span>
-                Halaman {pagination.page} dari {pagination.total_pages} ({pagination.total_records}{' '}
-                catatan)
+          {pagination && (
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] bg-[#F9FAFB] px-4 py-3 text-[12px] text-[#4B5563]">
+              <span className="tabular-nums">
+                Halaman {pagination.page} dari {Math.max(1, pagination.total_pages)} ({pagination.total_records} catatan)
               </span>
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  disabled={pagination.page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="inline-flex min-h-11 items-center rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1917] hover:bg-stone-100 disabled:opacity-50"
-                >
-                  Sebelumnya
-                </button>
-                <button
-                  type="button"
-                  disabled={pagination.page >= pagination.total_pages}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="inline-flex min-h-11 items-center rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-xs font-semibold text-[#1C1917] hover:bg-stone-100 disabled:opacity-50"
-                >
-                  Berikutnya
-                </button>
-              </div>
+              {pagination.total_pages > 1 && (
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={pagination.page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                    className="inline-flex min-h-11 items-center rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-[12px] font-medium text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50"
+                  >
+                    &lt; Sebelumnya
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pagination.page >= pagination.total_pages}
+                    onClick={() => setPage((p) => p + 1)}
+                    className="inline-flex min-h-11 items-center rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-[12px] font-medium text-[#111827] hover:bg-[#F3F4F6] disabled:opacity-50"
+                  >
+                    Berikutnya &gt;
+                  </button>
+                </div>
+              )}
             </div>
           )}
         </div>
