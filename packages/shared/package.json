@@ -1,0 +1,16 @@
+{
+  "name": "@pt-abc/shared",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint src --ext .ts",
+    "test": "echo \"No unit tests in @pt-abc/shared yet\""
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3"
+  }
+}
