@@ -3,7 +3,12 @@
 import { FormEvent, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { UserRole } from '@pt-abc/shared';
-import { apiFetch } from '@/lib/api';
+import {
+  ApiError,
+  apiFetch,
+  getDefaultRouteForRole,
+  setStoredToken,
+} from '@/lib/api';
 
 interface LoginResponse {
   access_token: string;
@@ -30,16 +35,16 @@ export default function LoginPage() {
         method: 'POST',
         body: JSON.stringify({ username, password }),
       });
-      window.localStorage.setItem('ptabc_token', result.access_token);
-      if (result.user.role === UserRole.HRD || result.user.role === UserRole.PIMPINAN) {
-        router.push('/hrd');
-      } else if (result.user.role === UserRole.ADMIN) {
-        router.push('/admin');
+      setStoredToken(result.access_token);
+      router.push(getDefaultRouteForRole(result.user.role));
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.message);
+      } else if (err instanceof Error && err.message) {
+        setError(err.message);
       } else {
-        router.push('/');
+        setError('NIP/Username atau kata sandi tidak valid.');
       }
-    } catch {
-      setError('NIP/Username atau kata sandi tidak valid.');
     } finally {
       setLoading(false);
     }
@@ -63,6 +68,7 @@ export default function LoginPage() {
             <input
               id="username"
               type="text"
+              autoComplete="username"
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -78,6 +84,7 @@ export default function LoginPage() {
             <input
               id="password"
               type="password"
+              autoComplete="current-password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -85,7 +92,14 @@ export default function LoginPage() {
             />
           </div>
 
-          {error && <p className="text-sm text-red-600">{error}</p>}
+          {error && (
+            <p
+              role="alert"
+              className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+            >
+              {error}
+            </p>
+          )}
 
           <button
             type="submit"
