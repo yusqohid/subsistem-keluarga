@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { Gender, StatusHidup } from '@pt-abc/shared';
+import { Gender, StatusAnak, StatusHidup } from '@pt-abc/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { evaluateEmployeeEligibility, isWithinH90Window } from './eligibility.pure';
 
@@ -40,6 +40,7 @@ export class EligibilityService {
         pegawai.dataAnak.map((a) => ({
           idAnak: a.idAnak,
           anakKe: a.anakKe,
+          statusAnak: a.statusAnak as StatusAnak,
           tanggalLahir: a.tanggalLahir,
           statusPernikahan: a.statusPernikahan,
           statusHidup: a.statusHidup as StatusHidup,

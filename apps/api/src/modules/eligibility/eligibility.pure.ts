@@ -1,5 +1,6 @@
 import {
   Gender,
+  StatusAnak,
   StatusHidup,
   StatusNikahAwal,
   StatusPerkawinanPasangan,
@@ -7,6 +8,8 @@ import {
   StatusTunjanganIstriLabel,
   StatusVerifikasi,
 } from '@pt-abc/shared';
+
+export type ChildStatusType = StatusAnak | 'Kandung' | 'Tiri' | 'Angkat';
 
 export interface EmployeeInput {
   idPegawai: number;
@@ -28,6 +31,7 @@ export interface SpouseInput {
 export interface ChildInput {
   idAnak: number;
   anakKe: number;
+  statusAnak?: ChildStatusType;
   tanggalLahir: Date;
   statusPernikahan: string;
   statusHidup: StatusHidup;
@@ -43,6 +47,7 @@ export interface SpouseEvaluationResult {
 
 export interface ChildEvaluationResult {
   idAnak: number;
+  statusAnak: ChildStatusType;
   berhakTunjAnak: boolean;
   urutanPrioritas: number | null;
   cutoffReason: 'AUTO_CUTOFF_20' | 'MENIKAH' | 'WAFAT' | null;
@@ -173,6 +178,7 @@ export function evaluateEmployeeEligibility(
   });
 
   const evaluatedChildren: ChildEvaluationResult[] = children.map((child) => {
+    const statusAnak: ChildStatusType = child.statusAnak ?? StatusAnak.Kandung;
     const nextPriority = priorityMap.get(child.idAnak) ?? null;
     const nextEligible = nextPriority !== null && nextPriority <= 2;
 
@@ -209,12 +215,13 @@ export function evaluateEmployeeEligibility(
           : nextPriority !== null
             ? 'CADANGAN'
             : 'GUGUR',
-        keterangan: `Evaluasi tunjangan anak ke-${child.anakKe} untuk NIP ${employee.nip}`,
+        keterangan: `Evaluasi tunjangan anak ke-${child.anakKe} (${statusAnak}) untuk NIP ${employee.nip}`,
       });
     }
 
     return {
       idAnak: child.idAnak,
+      statusAnak,
       berhakTunjAnak: nextEligible,
       urutanPrioritas: nextPriority,
       cutoffReason,

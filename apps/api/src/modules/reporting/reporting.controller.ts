@@ -1,10 +1,19 @@
-import { Controller, Get, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Query, Res, UseGuards } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiHeader,
+  ApiOperation,
+  ApiQuery,
+  ApiResponse,
+  ApiTags,
+} from '@nestjs/swagger';
 import { UserRole } from '@pt-abc/shared';
+import type { Response } from 'express';
 import { AuditService } from '../audit/audit.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
+import { ServiceTokenGuard } from '../auth/service-token.guard';
 import { ReportingService } from './reporting.service';
 
 @ApiTags('Reporting & Integration')
@@ -37,6 +46,43 @@ export class ReportingController {
     });
   }
 
+  @Get('reports/export')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HRD, UserRole.PIMPINAN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Ekspor rekap kelayakan tunjangan keluarga (xlsx, pdf, csv, json)' })
+  @ApiQuery({ name: 'format', enum: ['xlsx', 'pdf', 'csv', 'json'], required: false })
+  @ApiResponse({ status: 200, description: 'File ekspor rekap kelayakan tunjangan' })
+  async exportReports(
+    @Res() res: Response,
+    @Query('format') format?: string,
+    @Query('periode') periode?: string,
+    @Query('divisi') divisi?: string,
+    @Query('nip') nip?: string,
+  ) {
+    const exported = await this.reportingService.exportReport({
+      format,
+      periode,
+      divisi,
+      nip,
+    });
+    res.setHeader('Content-Type', exported.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${exported.filename}"`);
+    res.send(exported.buffer);
+  }
+
+  @Get('reports/h90')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HRD, UserRole.PIMPINAN)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: 'Daftar peringatan dini H-90 anak yang akan mencapai usia 20 tahun dalam 1-90 hari',
+  })
+  @ApiResponse({ status: 200, description: 'Daftar anak dalam jendela peringatan H-90' })
+  getH90Warnings(@Query('divisi') divisi?: string, @Query('nip') nip?: string) {
+    return this.reportingService.getH90Warnings({ divisi, nip });
+  }
+
   @Get('reports/audit')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.HRD, UserRole.PIMPINAN)
@@ -60,9 +106,14 @@ export class ReportingController {
   }
 
   @Get('integration/payroll-recap')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(ServiceTokenGuard)
   @Roles(UserRole.INTEGRATION, UserRole.ADMIN)
   @ApiBearerAuth()
+  @ApiHeader({
+    name: 'X-Subsystem-Client',
+    required: false,
+    description: 'Identitas subsistem pemanggil (misal: penggajian) untuk autentikasi service-to-service',
+  })
   @ApiOperation({ summary: 'Endpoint read-only rekap kelayakan untuk Sub-Sistem Penggajian' })
   @ApiResponse({ status: 200, description: 'Rekap kelayakan tunjangan per pegawai' })
   getIntegrationPayrollRecap(
@@ -82,9 +133,14 @@ export class ReportingController {
   }
 
   @Get('integration/family-master')
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @UseGuards(ServiceTokenGuard)
   @Roles(UserRole.INTEGRATION, UserRole.ADMIN)
   @ApiBearerAuth()
+  @ApiHeader({
+    name: 'X-Subsystem-Client',
+    required: false,
+    description: 'Identitas subsistem pemanggil untuk autentikasi service-to-service',
+  })
   @ApiOperation({ summary: 'Endpoint read-only master detail keluarga terverifikasi' })
   @ApiResponse({ status: 200, description: 'Master detail anggota keluarga' })
   getIntegrationFamilyMaster(
@@ -117,11 +173,6 @@ export class ReportingController {
   @ApiOperation({ summary: 'Health check integrasi lintas subsistem' })
   @ApiResponse({ status: 200, description: 'Status kesehatan integrasi' })
   integrationHealth() {
-    return {
-      status: 'ok',
-      db: 'configured',
-      storage: 'configured',
-      timestamp: new Date().toISOString(),
-    };
+    return this.reportingService.getIntegrationHealth();
   }
 }

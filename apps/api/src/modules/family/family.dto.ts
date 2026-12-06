@@ -1,7 +1,8 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import {
   IsDateString,
   IsEnum,
+  IsIn,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -14,6 +15,7 @@ import {
   Gender,
   GolonganDarah,
   HubunganPasangan,
+  JenisPeristiwa,
   NIK_KK_REGEX,
   StatusAnak,
 } from '@pt-abc/shared';
@@ -98,6 +100,8 @@ export class CreateSpouseDto {
   tanggal_menikah!: string;
 }
 
+export class UpdateSpouseDto extends PartialType(CreateSpouseDto) {}
+
 export class CreateChildDto {
   @ApiProperty({ example: '1371051003200001' })
   @Matches(NIK_KK_REGEX, { message: 'nik_anak harus tepat 16 digit numerik' })
@@ -149,10 +153,11 @@ export class CreateChildDto {
   status_pendidikan?: string;
 }
 
+export class UpdateChildDto extends PartialType(CreateChildDto) {}
+
 export class ReportEventDto {
   @ApiProperty({ example: 'ANAK', enum: ['PASANGAN', 'ANAK'] })
-  @IsString()
-  @IsNotEmpty()
+  @IsIn(['PASANGAN', 'ANAK'])
   tipe_entitas!: 'PASANGAN' | 'ANAK';
 
   @ApiProperty({ example: 1 })
@@ -160,10 +165,16 @@ export class ReportEventDto {
   @Min(1)
   id_entitas!: number;
 
-  @ApiProperty({ example: 'CERAI', enum: ['MENIKAH', 'LAHIR', 'CERAI', 'WAFAT'] })
-  @IsString()
-  @IsNotEmpty()
-  jenis_peristiwa!: string;
+  @ApiProperty({
+    example: 'CERAI',
+    enum: [JenisPeristiwa.MENIKAH, JenisPeristiwa.LAHIR, JenisPeristiwa.CERAI, JenisPeristiwa.WAFAT],
+  })
+  @IsIn([JenisPeristiwa.MENIKAH, JenisPeristiwa.LAHIR, JenisPeristiwa.CERAI, JenisPeristiwa.WAFAT])
+  jenis_peristiwa!:
+    | JenisPeristiwa.MENIKAH
+    | JenisPeristiwa.LAHIR
+    | JenisPeristiwa.CERAI
+    | JenisPeristiwa.WAFAT;
 
   @ApiProperty({ example: '2026-11-15' })
   @IsDateString()

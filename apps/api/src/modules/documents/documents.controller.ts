@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   ParseIntPipe,
@@ -61,6 +62,17 @@ export class DocumentsController {
       file.buffer,
       file.size,
     );
+  }
+
+  @Get('my')
+  @Roles(UserRole.PEGAWAI)
+  @ApiOperation({ summary: 'Daftar dokumen yang diunggah oleh pegawai yang sedang login' })
+  @ApiResponse({ status: 200, description: 'Daftar dokumen pendukung milik pegawai' })
+  async listMy(@Req() req: { user: JwtPayload }) {
+    if (!req.user.idPegawai) {
+      throw new ForbiddenException('Akun tidak terhubung dengan data pegawai.');
+    }
+    return this.documentsService.listMyDocuments(req.user.idPegawai);
   }
 
   @Get(':id/preview')

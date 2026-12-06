@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
@@ -16,6 +17,7 @@ import { JwtPayload } from '../auth/jwt.strategy';
 
 @Injectable()
 export class DocumentsService {
+  private readonly logger = new Logger(DocumentsService.name);
   private readonly minioClient: Minio.Client;
   private readonly bucketName = process.env.MINIO_BUCKET_NAME || 'dokumen-keluarga';
 
@@ -66,9 +68,24 @@ export class DocumentsService {
       await this.minioClient.makeBucket(this.bucketName);
     }
 
-    await this.minioClient.putObject(this.bucketName, objectKey, fileBuffer, size, {
-      'Content-Type': detectedMime,
-    });
+    try {
+      await this.minioClient.putObject(this.bucketName, objectKey, fileBuffer, size, {
+        'Content-Type': detectedMime,
+        'x-amz-server-side-encryption': 'AES256',
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.toLowerCase().includes('kms') || message.toLowerCase().includes('encryption')) {
+        this.logger.warn(
+          `SSE-S3 AES256 tidak tersedia di MinIO dev server (${message}); mengunggah tanpa header KMS.`,
+        );
+        await this.minioClient.putObject(this.bucketName, objectKey, fileBuffer, size, {
+          'Content-Type': detectedMime,
+        });
+      } else {
+        throw error;
+      }
+    }
 
     return this.prisma.dokumenPendukung.create({
       data: {
@@ -79,6 +96,13 @@ export class DocumentsService {
         mimeType: detectedMime,
         statusValidasi: 'Menunggu',
       },
+    });
+  }
+
+  async listMyDocuments(idPegawai: number) {
+    return this.prisma.dokumenPendukung.findMany({
+      where: { idPegawai },
+      orderBy: { tanggalUnggah: 'desc' },
     });
   }
 

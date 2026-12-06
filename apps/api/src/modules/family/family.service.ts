@@ -1,9 +1,28 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { StatusVerifikasi } from '@pt-abc/shared';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import {
+  JenisPeristiwa,
+  StatusHidup,
+  StatusPerkawinanPasangan,
+  StatusPernikahanAnak,
+  StatusVerifikasi,
+} from '@pt-abc/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { EligibilityService } from '../eligibility/eligibility.service';
 import { isWithinH90Window } from '../eligibility/eligibility.pure';
-import { CreateChildDto, CreateSpouseDto, ReportEventDto, UpsertKkDto } from './family.dto';
+import {
+  CreateChildDto,
+  CreateSpouseDto,
+  ReportEventDto,
+  UpdateChildDto,
+  UpdateSpouseDto,
+  UpsertKkDto,
+} from './family.dto';
 
 @Injectable()
 export class FamilyService {
@@ -104,7 +123,166 @@ export class FamilyService {
     });
   }
 
+  async updateSpouse(idPegawai: number, idPasangan: number, dto: UpdateSpouseDto) {
+    const spouse = await this.prisma.dataPasangan.findUnique({ where: { idPasangan } });
+    if (!spouse) {
+      throw new NotFoundException('Data pasangan tidak ditemukan.');
+    }
+    if (spouse.idPegawai !== idPegawai) {
+      throw new ForbiddenException('Anda tidak berhak mengubah data pasangan pegawai lain.');
+    }
+    if (
+      spouse.statusVerifikasi !== StatusVerifikasi.Draft &&
+      spouse.statusVerifikasi !== StatusVerifikasi.PerluRevisi
+    ) {
+      throw new BadRequestException(
+        'Hanya data pasangan berstatus Draft atau Perlu Revisi yang dapat diubah.',
+      );
+    }
+
+    return this.prisma.dataPasangan.update({
+      where: { idPasangan },
+      data: {
+        ...(dto.nik_pasangan !== undefined && { nikPasangan: dto.nik_pasangan }),
+        ...(dto.nama_lengkap !== undefined && { namaLengkap: dto.nama_lengkap }),
+        ...(dto.jenis_kelamin !== undefined && { jenisKelamin: dto.jenis_kelamin }),
+        ...(dto.tempat_tanggal_lahir !== undefined && {
+          tempatTanggalLahir: dto.tempat_tanggal_lahir,
+        }),
+        ...(dto.golongan_darah !== undefined && { golonganDarah: dto.golongan_darah }),
+        ...(dto.pekerjaan !== undefined && { pekerjaan: dto.pekerjaan }),
+        ...(dto.status_hubungan !== undefined && { statusHubungan: dto.status_hubungan }),
+        ...(dto.no_buku_nikah !== undefined && { noBukuNikah: dto.no_buku_nikah }),
+        ...(dto.tanggal_menikah !== undefined && {
+          tanggalMenikah: new Date(dto.tanggal_menikah),
+        }),
+        statusVerifikasi: StatusVerifikasi.Draft,
+      },
+    });
+  }
+
+  async updateChild(idPegawai: number, idAnak: number, dto: UpdateChildDto) {
+    const child = await this.prisma.dataAnak.findUnique({ where: { idAnak } });
+    if (!child) {
+      throw new NotFoundException('Data anak tidak ditemukan.');
+    }
+    if (child.idPegawai !== idPegawai) {
+      throw new ForbiddenException('Anda tidak berhak mengubah data anak pegawai lain.');
+    }
+    if (
+      child.statusVerifikasi !== StatusVerifikasi.Draft &&
+      child.statusVerifikasi !== StatusVerifikasi.PerluRevisi
+    ) {
+      throw new BadRequestException(
+        'Hanya data anak berstatus Draft atau Perlu Revisi yang dapat diubah.',
+      );
+    }
+
+    return this.prisma.dataAnak.update({
+      where: { idAnak },
+      data: {
+        ...(dto.nik_anak !== undefined && { nikAnak: dto.nik_anak }),
+        ...(dto.nama_lengkap !== undefined && { namaLengkap: dto.nama_lengkap }),
+        ...(dto.jenis_kelamin !== undefined && { jenisKelamin: dto.jenis_kelamin }),
+        ...(dto.anak_ke !== undefined && { anakKe: dto.anak_ke }),
+        ...(dto.tempat_lahir !== undefined && { tempatLahir: dto.tempat_lahir }),
+        ...(dto.tanggal_lahir !== undefined && { tanggalLahir: new Date(dto.tanggal_lahir) }),
+        ...(dto.golongan_darah !== undefined && { golonganDarah: dto.golongan_darah }),
+        ...(dto.status_anak !== undefined && { statusAnak: dto.status_anak }),
+        ...(dto.no_akta_lahir !== undefined && { noAktaLahir: dto.no_akta_lahir }),
+        ...(dto.status_pendidikan !== undefined && { statusPendidikan: dto.status_pendidikan }),
+        statusVerifikasi: StatusVerifikasi.Draft,
+      },
+    });
+  }
+
+  async submitEss(idPegawai: number) {
+    const activeKk = await this.prisma.kartuKeluarga.findFirst({
+      where: { idPegawai, statusAktif: true },
+    });
+    if (!activeKk) {
+      throw new BadRequestException(
+        'Kartu Keluarga aktif wajib diisi sebelum mengajukan verifikasi.',
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.dataPasangan.updateMany({
+        where: { idPegawai, statusVerifikasi: StatusVerifikasi.PerluRevisi },
+        data: { statusVerifikasi: StatusVerifikasi.Draft },
+      });
+
+      await tx.dataAnak.updateMany({
+        where: { idPegawai, statusVerifikasi: StatusVerifikasi.PerluRevisi },
+        data: { statusVerifikasi: StatusVerifikasi.Draft },
+      });
+
+      await tx.dokumenPendukung.updateMany({
+        where: { idPegawai, statusValidasi: 'Revisi' },
+        data: { statusValidasi: 'Menunggu' },
+      });
+
+      const [pendingSpouses, pendingChildren, pendingDocuments] = await Promise.all([
+        tx.dataPasangan.count({
+          where: { idPegawai, statusVerifikasi: StatusVerifikasi.Draft },
+        }),
+        tx.dataAnak.count({
+          where: { idPegawai, statusVerifikasi: StatusVerifikasi.Draft },
+        }),
+        tx.dokumenPendukung.count({
+          where: { idPegawai, statusValidasi: 'Menunggu' },
+        }),
+      ]);
+
+      if (pendingSpouses === 0 && pendingChildren === 0 && pendingDocuments === 0) {
+        throw new BadRequestException(
+          'Tidak ada data pengajuan atau dokumen yang siap diajukan untuk verifikasi.',
+        );
+      }
+
+      return {
+        status: 'submitted',
+        message: 'Pengajuan data keluarga berhasil dikirim ke antrean verifikasi HRD.',
+        pending_spouses: pendingSpouses,
+        pending_children: pendingChildren,
+        pending_documents: pendingDocuments,
+      };
+    });
+  }
+
   async reportEvent(idPegawai: number, dto: ReportEventDto) {
+    if (dto.tipe_entitas === 'PASANGAN') {
+      if (dto.jenis_peristiwa === JenisPeristiwa.LAHIR) {
+        throw new BadRequestException('Peristiwa LAHIR hanya berlaku untuk entitas ANAK.');
+      }
+      const spouse = await this.prisma.dataPasangan.findUnique({
+        where: { idPasangan: dto.id_entitas },
+      });
+      if (!spouse) {
+        throw new NotFoundException('Data pasangan tidak ditemukan.');
+      }
+      if (spouse.idPegawai !== idPegawai) {
+        throw new ForbiddenException(
+          'Anda tidak berhak melaporkan peristiwa untuk data pegawai lain.',
+        );
+      }
+    } else {
+      if (dto.jenis_peristiwa === JenisPeristiwa.CERAI) {
+        throw new BadRequestException('Peristiwa CERAI hanya berlaku untuk entitas PASANGAN.');
+      }
+      const child = await this.prisma.dataAnak.findUnique({
+        where: { idAnak: dto.id_entitas },
+      });
+      if (!child) {
+        throw new NotFoundException('Data anak tidak ditemukan.');
+      }
+      if (child.idPegawai !== idPegawai) {
+        throw new ForbiddenException(
+          'Anda tidak berhak melaporkan peristiwa untuk data pegawai lain.',
+        );
+      }
+    }
+
     return this.prisma.riwayatPerubahanKeluarga.create({
       data: {
         idPegawai,
@@ -184,6 +362,93 @@ export class FamilyService {
     });
   }
 
+  private async applyApprovedFamilyEvent(
+    tx: Prisma.TransactionClient,
+    event: {
+      idPegawai: number;
+      tipeEntitas: string;
+      idEntitasTerkait: number;
+      jenisPeristiwa: string;
+      tanggalEfektif: Date;
+    },
+    verifierUsername: string,
+  ) {
+    if (event.tipeEntitas === 'PASANGAN') {
+      const spouse = await tx.dataPasangan.findFirst({
+        where: { idPasangan: event.idEntitasTerkait, idPegawai: event.idPegawai },
+      });
+      if (!spouse) return;
+
+      if (event.jenisPeristiwa === JenisPeristiwa.CERAI) {
+        await tx.dataPasangan.update({
+          where: { idPasangan: spouse.idPasangan },
+          data: {
+            statusPerkawinan: StatusPerkawinanPasangan.CeraiHidup,
+            tanggalBerakhir: event.tanggalEfektif,
+          },
+        });
+      } else if (event.jenisPeristiwa === JenisPeristiwa.WAFAT) {
+        await tx.dataPasangan.update({
+          where: { idPasangan: spouse.idPasangan },
+          data: {
+            statusHidup: StatusHidup.Wafat,
+            statusPerkawinan: StatusPerkawinanPasangan.CeraiMati,
+            tanggalBerakhir: event.tanggalEfektif,
+          },
+        });
+      } else if (event.jenisPeristiwa === JenisPeristiwa.MENIKAH) {
+        await tx.dataPasangan.update({
+          where: { idPasangan: spouse.idPasangan },
+          data: {
+            statusPerkawinan: StatusPerkawinanPasangan.MenikahAktif,
+            statusHidup: StatusHidup.Hidup,
+            statusVerifikasi: StatusVerifikasi.Terverifikasi,
+            tanggalBerakhir: null,
+          },
+        });
+      }
+    } else if (event.tipeEntitas === 'ANAK') {
+      const child = await tx.dataAnak.findFirst({
+        where: { idAnak: event.idEntitasTerkait, idPegawai: event.idPegawai },
+      });
+      if (!child) return;
+
+      if (event.jenisPeristiwa === JenisPeristiwa.MENIKAH) {
+        await tx.dataAnak.update({
+          where: { idAnak: child.idAnak },
+          data: { statusPernikahan: StatusPernikahanAnak.Menikah },
+        });
+      } else if (event.jenisPeristiwa === JenisPeristiwa.WAFAT) {
+        await tx.dataAnak.update({
+          where: { idAnak: child.idAnak },
+          data: { statusHidup: StatusHidup.Wafat },
+        });
+      } else if (event.jenisPeristiwa === JenisPeristiwa.LAHIR) {
+        await tx.dataAnak.update({
+          where: { idAnak: child.idAnak },
+          data: {
+            statusHidup: StatusHidup.Hidup,
+            statusPernikahan: StatusPernikahanAnak.BelumMenikah,
+            statusVerifikasi: StatusVerifikasi.Terverifikasi,
+          },
+        });
+      }
+    }
+
+    await tx.riwayatPerubahanKeluarga.create({
+      data: {
+        idPegawai: event.idPegawai,
+        tipeEntitas: event.tipeEntitas,
+        idEntitasTerkait: event.idEntitasTerkait,
+        jenisPeristiwa: JenisPeristiwa.VERIFIKASI,
+        tanggalEfektif: event.tanggalEfektif,
+        tunjanganSebelum: 'MENUNGGU_VERIFIKASI',
+        tunjanganSesudah: 'DISETUJUI_HRD',
+        keterangan: `Peristiwa ${event.jenisPeristiwa} disetujui oleh ${verifierUsername}`,
+      },
+    });
+  }
+
   async approveVerification(idDokumen: number, verifierUsername: string) {
     const doc = await this.prisma.dokumenPendukung.findUnique({ where: { idDokumen } });
     if (!doc) {
@@ -201,14 +466,64 @@ export class FamilyService {
       });
 
       await tx.dataPasangan.updateMany({
-        where: { idPegawai: doc.idPegawai, statusVerifikasi: 'Draft' },
-        data: { statusVerifikasi: 'Terverifikasi' },
+        where: {
+          idPegawai: doc.idPegawai,
+          statusVerifikasi: { in: [StatusVerifikasi.Draft, StatusVerifikasi.PerluRevisi] },
+        },
+        data: { statusVerifikasi: StatusVerifikasi.Terverifikasi },
       });
 
       await tx.dataAnak.updateMany({
-        where: { idPegawai: doc.idPegawai, statusVerifikasi: 'Draft' },
-        data: { statusVerifikasi: 'Terverifikasi' },
+        where: {
+          idPegawai: doc.idPegawai,
+          statusVerifikasi: { in: [StatusVerifikasi.Draft, StatusVerifikasi.PerluRevisi] },
+        },
+        data: { statusVerifikasi: StatusVerifikasi.Terverifikasi },
       });
+
+      const [pendingEvents, approvedMarkers] = await Promise.all([
+        tx.riwayatPerubahanKeluarga.findMany({
+          where: {
+            idPegawai: doc.idPegawai,
+            tunjanganSebelum: 'MENUNGGU_VERIFIKASI',
+            tunjanganSesudah: 'MENUNGGU_VERIFIKASI',
+            jenisPeristiwa: {
+              in: [
+                JenisPeristiwa.MENIKAH,
+                JenisPeristiwa.LAHIR,
+                JenisPeristiwa.CERAI,
+                JenisPeristiwa.WAFAT,
+              ],
+            },
+          },
+          orderBy: { waktuCatat: 'asc' },
+        }),
+        tx.riwayatPerubahanKeluarga.findMany({
+          where: {
+            idPegawai: doc.idPegawai,
+            jenisPeristiwa: JenisPeristiwa.VERIFIKASI,
+            tunjanganSebelum: 'MENUNGGU_VERIFIKASI',
+            tunjanganSesudah: 'DISETUJUI_HRD',
+          },
+          orderBy: { waktuCatat: 'desc' },
+        }),
+      ]);
+
+      const latestApprovalByEntity = new Map<string, Date>();
+      for (const marker of approvedMarkers) {
+        const key = `${marker.tipeEntitas}:${marker.idEntitasTerkait}`;
+        if (!latestApprovalByEntity.has(key)) {
+          latestApprovalByEntity.set(key, marker.waktuCatat);
+        }
+      }
+
+      for (const event of pendingEvents) {
+        const key = `${event.tipeEntitas}:${event.idEntitasTerkait}`;
+        const lastApprovedAt = latestApprovalByEntity.get(key);
+        if (!lastApprovedAt || event.waktuCatat > lastApprovedAt) {
+          await this.applyApprovedFamilyEvent(tx, event, verifierUsername);
+        }
+      }
     });
 
     const evaluation = await this.eligibilityService.evaluateEmployee(doc.idPegawai);

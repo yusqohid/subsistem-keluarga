@@ -1,15 +1,19 @@
 import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiHeader, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@pt-abc/shared';
-import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { Roles } from '../auth/roles.decorator';
-import { RolesGuard } from '../auth/roles.guard';
+import { ServiceTokenGuard } from '../auth/service-token.guard';
 import { SyncEmployeesBatchDto } from './employee-sync.dto';
 import { EmployeeSyncService } from './employee-sync.service';
 
 @ApiTags('Integration - Employee Sync')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@ApiHeader({
+  name: 'X-Subsystem-Client',
+  required: false,
+  description: 'Identitas subsistem pemanggil (misal: kepegawaian) untuk autentikasi service-to-service',
+})
+@UseGuards(ServiceTokenGuard)
 @Controller('integration/employees')
 export class EmployeeSyncController {
   constructor(private readonly syncService: EmployeeSyncService) {}

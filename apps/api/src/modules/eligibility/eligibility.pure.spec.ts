@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   Gender,
+  StatusAnak,
   StatusHidup,
   StatusNikahAwal,
   StatusPerkawinanPasangan,
@@ -157,9 +158,51 @@ describe('Eligibility Engine Pure Domain Tests (RB-01..RB-05 & EC-01..EC-06)', (
 
   it('Batas usia tepat 20 tahun & tahun kabisat 29 Februari', () => {
     const birth = new Date('2004-02-29T00:00:00Z');
+    expect(isChildOver20(birth, new Date('2024-02-28T00:00:00Z'))).toBe(false);
     expect(isChildOver20(birth, new Date('2024-02-29T00:00:00Z'))).toBe(false);
     expect(isChildOver20(birth, new Date('2024-03-01T00:00:00Z'))).toBe(true);
     expect(isWithinH90Window(birth, new Date('2024-01-01T00:00:00Z'))).toBe(true);
+    expect(isWithinH90Window(birth, new Date('2024-02-29T00:00:00Z'))).toBe(false);
+
+    // Evaluasi lengkap pada batas tahun kabisat: tepat 29 Feb masih berhak, 1 Mar otomatis cutoff
+    const leapEmployee = {
+      idPegawai: 8,
+      nip: '201001001',
+      jenisKelamin: Gender.L,
+      statusNikahAwal: StatusNikahAwal.Menikah,
+      hasVerifiedKk: true,
+    };
+    const leapChild = {
+      idAnak: 80,
+      anakKe: 1,
+      statusAnak: StatusAnak.Kandung,
+      tanggalLahir: birth,
+      statusPernikahan: StatusPernikahanAnak.BelumMenikah,
+      statusHidup: StatusHidup.Hidup,
+      statusVerifikasi: StatusVerifikasi.Terverifikasi,
+      berhakTunjAnak: true,
+      urutanPrioritas: 1,
+    };
+
+    const onBirthday = evaluateEmployeeEligibility(
+      leapEmployee,
+      [],
+      [leapChild],
+      new Date('2024-02-29T00:00:00Z'),
+    );
+    expect(onBirthday.children[0].berhakTunjAnak).toBe(true);
+    expect(onBirthday.children[0].cutoffReason).toBeNull();
+    expect(onBirthday.auditDiffs).toHaveLength(0);
+
+    const dayAfterBirthday = evaluateEmployeeEligibility(
+      leapEmployee,
+      [],
+      [leapChild],
+      new Date('2024-03-01T00:00:00Z'),
+    );
+    expect(dayAfterBirthday.children[0].berhakTunjAnak).toBe(false);
+    expect(dayAfterBirthday.children[0].cutoffReason).toBe('AUTO_CUTOFF_20');
+    expect(dayAfterBirthday.auditDiffs[0].jenisPeristiwa).toBe('AUTO_CUTOFF_20');
   });
 
   it('RB-02, RB-03 & EC-03: 3 anak -> Anak 1 & 2 Berhak, Anak 3 Cadangan; saat Anak 1 menikah, Anak 3 Auto-Promosi', () => {
@@ -294,5 +337,80 @@ describe('Eligibility Engine Pure Domain Tests (RB-01..RB-05 & EC-01..EC-06)', (
     );
 
     expect(res.auditDiffs).toHaveLength(0);
+  });
+
+  it('EC-06: Anak Kandung, Tiri, dan Angkat dievaluasi seragam hingga kuota maksimal 2 anak', () => {
+    const res = evaluateEmployeeEligibility(
+      {
+        idPegawai: 9,
+        nip: '202205011',
+        jenisKelamin: Gender.L,
+        statusNikahAwal: StatusNikahAwal.Menikah,
+        hasVerifiedKk: true,
+      },
+      [],
+      [
+        {
+          idAnak: 201,
+          anakKe: 1,
+          statusAnak: StatusAnak.Kandung,
+          tanggalLahir: new Date('2012-01-15T00:00:00Z'),
+          statusPernikahan: StatusPernikahanAnak.BelumMenikah,
+          statusHidup: StatusHidup.Hidup,
+          statusVerifikasi: StatusVerifikasi.Terverifikasi,
+          berhakTunjAnak: false,
+          urutanPrioritas: null,
+        },
+        {
+          idAnak: 202,
+          anakKe: 2,
+          statusAnak: StatusAnak.Tiri,
+          tanggalLahir: new Date('2014-04-20T00:00:00Z'),
+          statusPernikahan: StatusPernikahanAnak.BelumMenikah,
+          statusHidup: StatusHidup.Hidup,
+          statusVerifikasi: StatusVerifikasi.Terverifikasi,
+          berhakTunjAnak: false,
+          urutanPrioritas: null,
+        },
+        {
+          idAnak: 203,
+          anakKe: 3,
+          statusAnak: StatusAnak.Angkat,
+          tanggalLahir: new Date('2017-08-10T00:00:00Z'),
+          statusPernikahan: StatusPernikahanAnak.BelumMenikah,
+          statusHidup: StatusHidup.Hidup,
+          statusVerifikasi: StatusVerifikasi.Terverifikasi,
+          berhakTunjAnak: false,
+          urutanPrioritas: null,
+        },
+      ],
+      new Date('2026-11-23T00:00:00Z'),
+    );
+
+    expect(res.children).toEqual([
+      {
+        idAnak: 201,
+        statusAnak: StatusAnak.Kandung,
+        berhakTunjAnak: true,
+        urutanPrioritas: 1,
+        cutoffReason: null,
+      },
+      {
+        idAnak: 202,
+        statusAnak: StatusAnak.Tiri,
+        berhakTunjAnak: true,
+        urutanPrioritas: 2,
+        cutoffReason: null,
+      },
+      {
+        idAnak: 203,
+        statusAnak: StatusAnak.Angkat,
+        berhakTunjAnak: false,
+        urutanPrioritas: 3,
+        cutoffReason: null,
+      },
+    ]);
+    expect(res.auditDiffs).toHaveLength(2);
+    expect(res.auditDiffs.every((d) => d.tipeEntitas === 'ANAK')).toBe(true);
   });
 });
