@@ -29,6 +29,7 @@ import { RecapExportPanel } from '@/components/hrd/RecapExportPanel';
 import { SideBySideReview } from '@/components/hrd/SideBySideReview';
 import { HrdDashboardResponse } from '@/components/hrd/types';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { AnimatedCounter } from '@/components/ui/AnimatedCounter';
 import { useToast } from '@/components/ui/ToastProvider';
 import { ApiError, apiFetch, getCurrentUser } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -288,7 +289,7 @@ function HrdDashboardContent() {
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-[26px] font-semibold leading-[1.15] tabular-nums text-[#111827]">
-                {loading ? '...' : (dashboard?.kpi.total_pegawai ?? 0).toLocaleString('id-ID')}
+                {loading ? '...' : <AnimatedCounter value={dashboard?.kpi.total_pegawai ?? 0} />}
               </span>
               <span className="text-[11.5px] text-[#6B7280]">terdata</span>
             </div>
@@ -308,7 +309,7 @@ function HrdDashboardContent() {
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-[26px] font-semibold leading-[1.15] tabular-nums text-[#111827]">
-                {loading ? '...' : (dashboard?.kpi.berhak_tunj_istri ?? 0).toLocaleString('id-ID')}
+                {loading ? '...' : <AnimatedCounter value={dashboard?.kpi.berhak_tunj_istri ?? 0} />}
               </span>
               {wifePercentage !== null && (
                 <span className="tabular-nums text-[11.5px] font-medium text-[#166534]">
@@ -332,7 +333,7 @@ function HrdDashboardContent() {
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-[26px] font-semibold leading-[1.15] tabular-nums text-[#111827]">
-                {loading ? '...' : (dashboard?.kpi.anak_berhak ?? 0).toLocaleString('id-ID')}
+                {loading ? '...' : <AnimatedCounter value={dashboard?.kpi.anak_berhak ?? 0} />}
               </span>
               <span className="text-[11.5px] font-medium text-[#1E40AF]">&le; 2 anak</span>
             </div>
@@ -352,7 +353,7 @@ function HrdDashboardContent() {
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-[26px] font-semibold leading-[1.15] tabular-nums text-[#111827]">
-                {loading ? '...' : (dashboard?.kpi.antrean_verifikasi ?? 0).toLocaleString('id-ID')}
+                {loading ? '...' : <AnimatedCounter value={dashboard?.kpi.antrean_verifikasi ?? 0} />}
               </span>
               <span className="text-[11.5px] font-medium text-[#9A3412]">
                 {(dashboard?.kpi.antrean_verifikasi ?? 0) > 0 ? 'Menunggu' : 'Tuntas'}
@@ -374,7 +375,7 @@ function HrdDashboardContent() {
             </div>
             <div className="mt-2 flex items-baseline gap-2">
               <span className="text-[26px] font-semibold leading-[1.15] tabular-nums text-[#111827]">
-                {loading ? '...' : (dashboard?.early_warning_h90.length ?? 0).toLocaleString('id-ID')}
+                {loading ? '...' : <AnimatedCounter value={dashboard?.early_warning_h90.length ?? 0} />}
               </span>
               <span className="text-[11.5px] font-medium text-[#991B1B]">Batas usia</span>
             </div>

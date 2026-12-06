@@ -29,6 +29,7 @@ import { KkFormTab } from '@/components/ess/KkFormTab';
 import { SpouseTab } from '@/components/ess/SpouseTab';
 import { EssProfile } from '@/components/ess/types';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { AnimatedCounter } from '@/components/ui/AnimatedCounter';
 import { useToast } from '@/components/ui/ToastProvider';
 import { ApiError, apiFetch } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -488,25 +489,25 @@ export default function EssPortalPage() {
                     <div className="flex items-center justify-between py-2.5">
                       <span className="text-[#4B5563]">Anak Terdaftar</span>
                       <span className="font-medium tabular-nums text-[#111827]">
-                        {eligibilitySummary.totalChildrenCount} anak
+                        <AnimatedCounter value={eligibilitySummary.totalChildrenCount} /> anak
                       </span>
                     </div>
                     <div className="flex items-center justify-between py-2.5">
                       <span className="text-[#4B5563]">Anak Berhak (Maks. 2)</span>
                       <span className="font-medium tabular-nums text-[#111827]">
-                        {eligibilitySummary.eligibleChildrenCount} / 2 slot
+                        <AnimatedCounter value={eligibilitySummary.eligibleChildrenCount} /> / 2 slot
                       </span>
                     </div>
                     <div className="flex items-center justify-between py-2.5">
                       <span className="text-[#4B5563]">Anak Cadangan</span>
                       <span className="font-medium tabular-nums text-[#111827]">
-                        {eligibilitySummary.reserveChildrenCount} anak
+                        <AnimatedCounter value={eligibilitySummary.reserveChildrenCount} /> anak
                       </span>
                     </div>
                     <div className="flex items-center justify-between py-2.5">
                       <span className="text-[#4B5563]">Dokumen Terunggah</span>
                       <span className="font-medium tabular-nums text-[#111827]">
-                        {eligibilitySummary.totalDocsCount} berkas
+                        <AnimatedCounter value={eligibilitySummary.totalDocsCount} /> berkas
                       </span>
                     </div>
                   </div>
