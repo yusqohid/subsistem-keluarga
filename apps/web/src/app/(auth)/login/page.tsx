@@ -8,11 +8,9 @@ import {
   ApiError,
   apiFetch,
   getDefaultRouteForRole,
-  setStoredToken,
 } from '@/lib/api';
 
 interface LoginResponse {
-  access_token: string;
   user: {
     id_user: number;
     username: string;
@@ -36,7 +34,6 @@ export default function LoginPage() {
         method: 'POST',
         body: JSON.stringify({ username, password }),
       });
-      setStoredToken(result.access_token);
       router.push(getDefaultRouteForRole(result.user.role));
     } catch (err) {
       if (err instanceof ApiError) {

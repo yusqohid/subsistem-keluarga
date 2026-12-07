@@ -17,11 +17,9 @@ import {
 } from 'lucide-react';
 import { StatusBadge, getVerificationTone } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
-import { ApiError, apiFetch, getStoredToken } from '@/lib/api';
+import { API_BASE_URL, ApiError, apiFetch } from '@/lib/api';
 import { cn, formatDateId } from '@/lib/utils';
 import { VerificationQueueItem } from './types';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
 interface SideBySideReviewProps {
   isReadOnly?: boolean;
@@ -70,10 +68,10 @@ export function SideBySideReview({
       const data = await apiFetch<VerificationQueueItem[]>('/hrd/verifications');
       setQueue(data);
       setSelectedId((prev) => {
-        if (prev && data.some((item) => item.idDokumen === prev)) {
+        if (prev && data.some((item) => item.idPengajuan === prev)) {
           return prev;
         }
-        return data[0]?.idDokumen ?? null;
+        return data[0]?.idPengajuan ?? null;
       });
     } catch (error) {
       setLoadError(
@@ -91,7 +89,7 @@ export function SideBySideReview({
   }, [fetchQueue]);
 
   const selectedItem = useMemo(
-    () => queue.find((item) => item.idDokumen === selectedId) ?? null,
+    () => queue.find((item) => item.idPengajuan === selectedId) ?? null,
     [queue, selectedId],
   );
 
@@ -101,9 +99,7 @@ export function SideBySideReview({
     setZoomPercent(100);
 
     try {
-      const token = getStoredToken();
       const response = await fetch(`${API_BASE_URL}/documents/${docId}/preview`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
         credentials: 'include',
       });
 
@@ -138,16 +134,18 @@ export function SideBySideReview({
   }, []);
 
   useEffect(() => {
-    if (!selectedItem) {
+    if (!selectedItem || selectedItem.idDokumen === null) {
       setPreviewUrl((prev) => {
         if (prev) {
           URL.revokeObjectURL(prev);
         }
         return null;
       });
+      setPreviewError(null);
+      setPreviewLoading(false);
       return;
     }
-    void loadPreview(selectedItem.idDokumen, selectedItem.mimeType);
+    void loadPreview(selectedItem.idDokumen, selectedItem.mimeType ?? 'application/pdf');
   }, [selectedItem, loadPreview]);
 
   useEffect(() => {
@@ -179,7 +177,7 @@ export function SideBySideReview({
     setFeedback(null);
     setActionLoading(true);
     try {
-      await apiFetch(`/hrd/verifications/${selectedItem.idDokumen}/approve`, {
+      await apiFetch(`/hrd/verifications/${selectedItem.idPengajuan}/approve`, {
         method: 'POST',
       });
       const msg = `Dokumen ${selectedItem.jenisDokumen} (${selectedItem.pegawai.namaPegawai}) disetujui dan kelayakan telah diperbarui.`;
@@ -219,7 +217,7 @@ export function SideBySideReview({
     setFeedback(null);
     setActionLoading(true);
     try {
-      await apiFetch(`/hrd/verifications/${selectedItem.idDokumen}/reject`, {
+      await apiFetch(`/hrd/verifications/${selectedItem.idPengajuan}/reject`, {
         method: 'POST',
         body: JSON.stringify({ catatan_revisi: trimmed }),
       });
@@ -376,7 +374,7 @@ export function SideBySideReview({
             className="min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] font-medium text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
           >
             {queue.map((item) => (
-              <option key={item.idDokumen} value={item.idDokumen}>
+              <option key={item.idPengajuan} value={item.idPengajuan}>
                 {item.pegawai.nip} · {item.pegawai.namaPegawai} ({item.pegawai.divisi}) :{' '}
                 {item.jenisDokumen} ({item.nomorDokumen})
               </option>
@@ -386,12 +384,12 @@ export function SideBySideReview({
           {queue.length > 1 && queue.length <= 6 && (
             <div className="flex flex-wrap gap-1.5 pt-1">
               {queue.map((item) => {
-                const active = item.idDokumen === selectedId;
+                const active = item.idPengajuan === selectedId;
                 return (
                   <button
-                    key={item.idDokumen}
+                    key={item.idPengajuan}
                     type="button"
-                    onClick={() => setSelectedId(item.idDokumen)}
+                    onClick={() => setSelectedId(item.idPengajuan)}
                     className={cn(
                       'min-h-9 rounded-lg border px-2.5 py-1 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]',
                       active
@@ -427,7 +425,8 @@ export function SideBySideReview({
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="text-[11px] font-semibold tracking-wider text-[#6B7280] uppercase">
-                      Pemohon Verifikasi · #{selectedItem.idDokumen}
+                      Pemohon Verifikasi · Pengajuan #{selectedItem.idPengajuan} ·{' '}
+                      {selectedItem.tipeEntitas} #{selectedItem.idEntitasTerkait}
                     </p>
                     <h2 className="mt-0.5 text-[16px] font-semibold text-[#111827]">
                       {selectedItem.pegawai.namaPegawai}
@@ -441,6 +440,23 @@ export function SideBySideReview({
                     {selectedItem.statusValidasi}
                   </StatusBadge>
                 </div>
+
+                {selectedItem.jenisPengajuan === 'PERISTIWA' && (
+                  <div className="mt-3 rounded-lg border border-[#FED7AA] bg-[#FFF7ED] p-3 text-[12px] text-[#9A3412]">
+                    <p className="font-semibold">
+                      Pelaporan Peristiwa: {selectedItem.jenisPeristiwa} ({selectedItem.tipeEntitas} #
+                      {selectedItem.idEntitasTerkait})
+                    </p>
+                    {selectedItem.tanggalEfektif && (
+                      <p className="mt-0.5 tabular-nums">
+                        Tanggal Efektif: {formatDateId(selectedItem.tanggalEfektif)}
+                      </p>
+                    )}
+                    {selectedItem.keterangan && (
+                      <p className="mt-0.5">{selectedItem.keterangan}</p>
+                    )}
+                  </div>
+                )}
 
                 <dl className="mt-3 grid grid-cols-2 gap-2.5 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-3 text-[12px]">
                   <div>
@@ -695,12 +711,31 @@ export function SideBySideReview({
                   <p className="mt-1 text-[12px] text-[#991B1B]">{previewError}</p>
                   <button
                     type="button"
-                    onClick={() => void loadPreview(selectedItem.idDokumen, selectedItem.mimeType)}
+                    onClick={() => {
+                      if (selectedItem.idDokumen !== null) {
+                        void loadPreview(
+                          selectedItem.idDokumen,
+                          selectedItem.mimeType ?? 'application/pdf',
+                        );
+                      }
+                    }}
                     className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-[#FCA5A5] bg-white px-3.5 py-2 text-[12.5px] font-medium text-[#991B1B] hover:bg-[#FEE2E2]"
                   >
                     <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
                     <span>Muat Ulang Pratinjau</span>
                   </button>
+                </div>
+              )}
+
+              {!previewLoading && !previewError && selectedItem.idDokumen === null && (
+                <div className="max-w-sm rounded-xl border border-[#E5E7EB] bg-white p-5 text-center">
+                  <FileText className="mx-auto h-7 w-7 text-[#6B7280]" strokeWidth={1.75} aria-hidden="true" />
+                  <p className="mt-2 text-[13.5px] font-semibold text-[#111827]">
+                    Pengajuan Tanpa Lampiran Dokumen Baru
+                  </p>
+                  <p className="mt-1 text-[12px] text-[#6B7280]">
+                    Tinjau rincian peristiwa dan data keluarga pegawai pada panel sebelah kiri sebelum menyetujui atau mengembalikan revisi.
+                  </p>
                 </div>
               )}
 

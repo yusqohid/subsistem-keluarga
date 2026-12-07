@@ -5,11 +5,11 @@
   "description": "Sub-Sistem Informasi Keluarga PT. ABC (Modul HRIS)",
   "packageManager": "pnpm@12.23.0",
   "scripts": {
-    "dev": "pnpm --parallel --stream dev",
+    "dev": "pnpm --filter @pt-abc/shared build && pnpm --parallel --stream dev",
     "build": "pnpm --filter @pt-abc/shared build && pnpm --filter @pt-abc/api build && pnpm --filter @pt-abc/web build",
-    "lint": "pnpm -r lint",
-    "typecheck": "pnpm --filter @pt-abc/shared typecheck && pnpm --filter @pt-abc/api typecheck && pnpm --filter @pt-abc/web typecheck",
-    "test": "pnpm -r test"
+    "lint": "pnpm --filter @pt-abc/shared build && pnpm -r lint",
+    "typecheck": "pnpm --filter @pt-abc/shared build && pnpm --filter @pt-abc/api typecheck && pnpm --filter @pt-abc/web typecheck",
+    "test": "pnpm --filter @pt-abc/shared build && pnpm -r test"
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^8.24.0",

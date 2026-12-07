@@ -55,12 +55,14 @@ model PegawaiRef {
   statusNikahAwal   String   @map("status_nikah_awal") @db.VarChar(20)
   syncedAt          DateTime @default(now()) @map("synced_at") @db.Timestamptz()
 
-  kartuKeluarga    KartuKeluarga[]
-  dataPasangan     DataPasangan[]
-  dataAnak         DataAnak[]
-  dokumenPendukung DokumenPendukung[]
-  riwayatPerubahan RiwayatPerubahanKeluarga[]
-  userAuth         UserAuth?
+  kartuKeluarga       KartuKeluarga[]
+  dataPasangan        DataPasangan[]
+  dataAnak            DataAnak[]
+  dokumenPendukung    DokumenPendukung[]
+  pengajuanVerifikasi PengajuanVerifikasi[]
+  riwayatPerubahan    RiwayatPerubahanKeluarga[]
+  rekapSnapshots      RekapKelayakanSnapshot[]
+  userAuth            UserAuth?
 
   @@map("pegawai_ref")
 }
@@ -75,6 +77,7 @@ model KartuKeluarga {
   kotaProvinsi       String   @map("kota_provinsi") @db.VarChar(100)
   tanggalTerbitKk    DateTime @map("tanggal_terbit_kk") @db.Date
   statusAktif        Boolean  @default(true) @map("status_aktif")
+  statusVerifikasi   String   @default("Draft") @map("status_verifikasi") @db.VarChar(20)
 
   pegawai      PegawaiRef     @relation(fields: [idPegawai], references: [idPegawai], onDelete: Restrict)
   dataPasangan DataPasangan[]
@@ -105,6 +108,7 @@ model DataPasangan {
   pegawai       PegawaiRef    @relation(fields: [idPegawai], references: [idPegawai], onDelete: Restrict)
   kartuKeluarga KartuKeluarga @relation(fields: [idKk], references: [idKk], onDelete: Restrict)
 
+  @@index([idPegawai, statusVerifikasi], map: "idx_data_pasangan_pegawai_verif")
   @@map("data_pasangan")
 }
 
@@ -138,6 +142,8 @@ model DataAnak {
 model DokumenPendukung {
   idDokumen         Int       @id @default(autoincrement()) @map("id_dokumen")
   idPegawai         Int       @map("id_pegawai")
+  tipeEntitas       String?   @map("tipe_entitas") @db.VarChar(20)
+  idEntitasTerkait  Int?      @map("id_entitas_terkait")
   jenisDokumen      String    @map("jenis_dokumen") @db.VarChar(30)
   nomorDokumen      String    @map("nomor_dokumen") @db.VarChar(50)
   tanggalDokumen    DateTime? @map("tanggal_dokumen") @db.Date
@@ -149,9 +155,37 @@ model DokumenPendukung {
   diverifikasiOleh  String?   @map("diverifikasi_oleh") @db.VarChar(50)
   tanggalVerifikasi DateTime? @map("tanggal_verifikasi") @db.Timestamptz()
 
-  pegawai PegawaiRef @relation(fields: [idPegawai], references: [idPegawai], onDelete: Restrict)
+  pegawai             PegawaiRef            @relation(fields: [idPegawai], references: [idPegawai], onDelete: Restrict)
+  pengajuanVerifikasi PengajuanVerifikasi[]
 
+  @@index([statusValidasi, idPegawai], map: "idx_dokumen_validasi_pegawai")
   @@map("dokumen_pendukung")
+}
+
+model PengajuanVerifikasi {
+  idPengajuan       Int       @id @default(autoincrement()) @map("id_pengajuan")
+  idPegawai         Int       @map("id_pegawai")
+  jenisPengajuan    String    @map("jenis_pengajuan") @db.VarChar(20)
+  tipeEntitas       String    @map("tipe_entitas") @db.VarChar(20)
+  idEntitasTerkait  Int       @map("id_entitas_terkait")
+  idDokumen         Int?      @map("id_dokumen")
+  jenisPeristiwa    String?   @map("jenis_peristiwa") @db.VarChar(40)
+  tanggalEfektif    DateTime? @map("tanggal_efektif") @db.Date
+  keterangan        String?
+  statusPengajuan   String    @default("MENUNGGU") @map("status_pengajuan") @db.VarChar(20)
+  catatanRevisi     String?   @map("catatan_revisi")
+  diverifikasiOleh  String?   @map("diverifikasi_oleh") @db.VarChar(50)
+  tanggalVerifikasi DateTime? @map("tanggal_verifikasi") @db.Timestamptz()
+  appliedAt         DateTime? @map("applied_at") @db.Timestamptz()
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  pegawai PegawaiRef        @relation(fields: [idPegawai], references: [idPegawai], onDelete: Restrict)
+  dokumen DokumenPendukung? @relation(fields: [idDokumen], references: [idDokumen], onDelete: SetNull)
+
+  @@index([statusPengajuan, createdAt], map: "idx_pengajuan_status_created")
+  @@index([idPegawai, statusPengajuan], map: "idx_pengajuan_pegawai_status")
+  @@map("pengajuan_verifikasi")
 }
 
 model RiwayatPerubahanKeluarga {
@@ -172,6 +206,31 @@ model RiwayatPerubahanKeluarga {
   @@map("riwayat_perubahan_keluarga")
 }
 
+model RekapKelayakanSnapshot {
+  idSnapshot            Int      @id @default(autoincrement()) @map("id_snapshot")
+  periode               String   @db.VarChar(7)
+  idPegawai             Int      @map("id_pegawai")
+  nip                   String   @db.VarChar(20)
+  namaPegawai           String   @map("nama_pegawai") @db.VarChar(100)
+  jenisKelamin          Gender   @map("jenis_kelamin")
+  divisi                String   @db.VarChar(50)
+  statusTunjIstri       String   @map("status_tunj_istri") @db.VarChar(20)
+  berhakTunjIstri       Boolean? @map("berhak_tunj_istri")
+  anakTotal             Int      @map("anak_total")
+  anakBerhak            Int      @map("anak_berhak")
+  daftarAnakBerhak      Json     @map("daftar_anak_berhak")
+  anakCadanganCount     Int      @map("anak_cadangan_count")
+  golonganDarahKeluarga Json     @map("golongan_darah_keluarga")
+  catatanKelayakan      String   @map("catatan_kelayakan") @db.VarChar(120)
+  generatedAt           DateTime @default(now()) @map("generated_at") @db.Timestamptz()
+
+  pegawai PegawaiRef @relation(fields: [idPegawai], references: [idPegawai], onDelete: Restrict)
+
+  @@unique([periode, idPegawai], map: "uq_snapshot_periode_pegawai")
+  @@index([periode, divisi, nip], map: "idx_snapshot_periode_filter")
+  @@map("rekap_kelayakan_snapshot")
+}
+
 model UserAuth {
   idUser       Int      @id @default(autoincrement()) @map("id_user")
   idPegawai    Int?     @unique @map("id_pegawai")
@@ -179,9 +238,38 @@ model UserAuth {
   passwordHash String   @map("password_hash") @db.VarChar(255)
   role         Role
   isActive     Boolean  @default(true) @map("is_active")
+  tokenVersion Int      @default(0) @map("token_version")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
 
-  pegawai PegawaiRef? @relation(fields: [idPegawai], references: [idPegawai], onDelete: SetNull)
+  pegawai    PegawaiRef?  @relation(fields: [idPegawai], references: [idPegawai], onDelete: SetNull)
+  notifikasi Notifikasi[]
 
   @@map("users_auth")
+}
+
+model Notifikasi {
+  idNotifikasi Int      @id @default(autoincrement()) @map("id_notifikasi")
+  idUser       Int      @map("id_user")
+  judul        String   @db.VarChar(120)
+  pesan        String
+  kategori     String   @db.VarChar(30)
+  isRead       Boolean  @default(false) @map("is_read")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  user UserAuth @relation(fields: [idUser], references: [idUser], onDelete: Cascade)
+
+  @@index([idUser, isRead, createdAt(sort: Desc)], map: "idx_notifikasi_user_read")
+  @@map("notifikasi")
+}
+
+model AuditAktivitasAdmin {
+  idLog          Int      @id @default(autoincrement()) @map("id_log")
+  actorUsername  String   @map("actor_username") @db.VarChar(50)
+  aksi           String   @db.VarChar(50)
+  targetUsername String?  @map("target_username") @db.VarChar(50)
+  detail         String?
+  waktuCatat     DateTime @default(now()) @map("waktu_catat") @db.Timestamptz()
+
+  @@index([waktuCatat(sort: Desc)], map: "idx_audit_admin_waktu")
+  @@map("audit_aktivitas_admin")
 }

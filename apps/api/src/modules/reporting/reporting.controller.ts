@@ -83,9 +83,32 @@ export class ReportingController {
     return this.reportingService.getH90Warnings({ divisi, nip });
   }
 
-  @Get('reports/audit')
+  @Get('reports/h90/export')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.HRD, UserRole.PIMPINAN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Ekspor daftar peringatan dini H-90 (xlsx, pdf, csv, json)' })
+  @ApiQuery({ name: 'format', enum: ['xlsx', 'pdf', 'csv', 'json'], required: false })
+  @ApiResponse({ status: 200, description: 'File ekspor peringatan dini H-90' })
+  async exportH90Warnings(
+    @Res() res: Response,
+    @Query('format') format?: string,
+    @Query('divisi') divisi?: string,
+    @Query('nip') nip?: string,
+  ) {
+    const exported = await this.reportingService.exportH90Warnings({
+      format,
+      divisi,
+      nip,
+    });
+    res.setHeader('Content-Type', exported.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${exported.filename}"`);
+    res.send(exported.buffer);
+  }
+
+  @Get('reports/audit')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HRD, UserRole.PIMPINAN, UserRole.ADMIN)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Riwayat perubahan keluarga (append-only audit trail)' })
   @ApiResponse({ status: 200, description: 'Log audit perubahan keluarga' })
@@ -115,7 +138,9 @@ export class ReportingController {
     description: 'Identitas subsistem pemanggil (misal: penggajian) untuk autentikasi service-to-service',
   })
   @ApiOperation({ summary: 'Endpoint read-only rekap kelayakan untuk Sub-Sistem Penggajian' })
+  @ApiQuery({ name: 'periode', required: true, example: '2026-11' })
   @ApiResponse({ status: 200, description: 'Rekap kelayakan tunjangan per pegawai' })
+  @ApiResponse({ status: 400, description: 'Parameter periode wajib diisi (YYYY-MM)' })
   getIntegrationPayrollRecap(
     @Query('periode') periode?: string,
     @Query('divisi') divisi?: string,
@@ -125,6 +150,7 @@ export class ReportingController {
   ) {
     return this.reportingService.getPayrollRecap({
       periode,
+      requirePeriode: true,
       divisi,
       nip,
       page: page ? Number(page) : undefined,
@@ -170,6 +196,14 @@ export class ReportingController {
   }
 
   @Get('integration/health')
+  @UseGuards(ServiceTokenGuard)
+  @Roles(UserRole.INTEGRATION, UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiHeader({
+    name: 'X-Subsystem-Client',
+    required: false,
+    description: 'Identitas subsistem pemanggil untuk autentikasi service-to-service',
+  })
   @ApiOperation({ summary: 'Health check integrasi lintas subsistem' })
   @ApiResponse({ status: 200, description: 'Status kesehatan integrasi' })
   integrationHealth() {

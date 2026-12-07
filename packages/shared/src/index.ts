@@ -3,6 +3,11 @@
  */
 export const NIK_KK_REGEX = /^[0-9]{16}$/;
 
+/**
+ * Regex format periode penggajian YYYY-MM.
+ */
+export const PERIODE_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
+
 export const MAX_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const ALLOWED_DOCUMENT_MIME_TYPES = [
   'application/pdf',
@@ -53,6 +58,12 @@ export enum StatusVerifikasi {
   Diarsipkan = 'Diarsipkan',
 }
 
+export enum StatusValidasiDokumen {
+  Menunggu = 'Menunggu',
+  Valid = 'Valid',
+  Revisi = 'Revisi',
+}
+
 export enum StatusPerkawinanPasangan {
   MenikahAktif = 'Menikah Aktif',
   CeraiHidup = 'Cerai Hidup',
@@ -89,9 +100,41 @@ export enum JenisPeristiwa {
   AUTO_CUTOFF_20 = 'AUTO_CUTOFF_20',
   AUTO_PROMOSI = 'AUTO_PROMOSI',
   VERIFIKASI = 'VERIFIKASI',
+  KOREKSI_HRD = 'KOREKSI_HRD',
+}
+
+export enum TipeEntitasVerifikasi {
+  KK = 'KK',
+  PASANGAN = 'PASANGAN',
+  ANAK = 'ANAK',
+}
+
+export enum JenisPengajuanVerifikasi {
+  DATA_KELUARGA = 'DATA_KELUARGA',
+  PERISTIWA = 'PERISTIWA',
+}
+
+export enum StatusPengajuanVerifikasi {
+  MENUNGGU = 'MENUNGGU',
+  DISETUJUI = 'DISETUJUI',
+  DITOLAK = 'DITOLAK',
 }
 
 export type StatusTunjanganIstriLabel = 'Ya' | 'Tidak' | 'Pending';
+
+export type StatusToneShared =
+  | 'success'
+  | 'warning'
+  | 'info'
+  | 'violet'
+  | 'danger'
+  | 'neutral';
+
+export interface DisplayStatusBadge {
+  label: string;
+  tone: StatusToneShared;
+  reason?: string;
+}
 
 export const DIVISI_LIST = [
   'SDM',
@@ -103,3 +146,43 @@ export const DIVISI_LIST = [
 ] as const;
 
 export type Divisi = (typeof DIVISI_LIST)[number];
+
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/**
+ * Mengonversi instant waktu menjadi tanggal kalender WIB (Asia/Jakarta, UTC+7)
+ * yang direpresentasikan sebagai UTC midnight agar aman terhadap perbedaan timezone server.
+ */
+export function toWibCalendarDate(date: Date = new Date()): Date {
+  const shifted = new Date(date.getTime() + WIB_OFFSET_MS);
+  return new Date(
+    Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate()),
+  );
+}
+
+/**
+ * Mengembalikan periode YYYY-MM saat ini menurut kalender WIB (Asia/Jakarta).
+ */
+export function getWibPeriodeString(date: Date = new Date()): string {
+  const wibDate = toWibCalendarDate(date);
+  const year = wibDate.getUTCFullYear();
+  const month = String(wibDate.getUTCMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
+}
+
+/**
+ * Mem-parse string tanggal YYYY-MM-DD (atau ISO datetime) ke UTC midnight tanggal tersebut.
+ */
+export function parseIsoDateOnlyUtc(value: string): Date {
+  const datePart = value.slice(0, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
+  if (match) {
+    return new Date(
+      Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])),
+    );
+  }
+  const parsed = new Date(value);
+  return new Date(
+    Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()),
+  );
+}

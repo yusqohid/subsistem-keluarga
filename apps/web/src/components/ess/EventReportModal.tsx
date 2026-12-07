@@ -20,12 +20,21 @@ interface EventReportModalProps {
   initialEntityId?: number;
 }
 
-const EVENT_OPTIONS: { value: ReportableEventType; label: string }[] = [
-  { value: 'LAHIR', label: 'Kelahiran' },
-  { value: 'MENIKAH', label: 'Menikah' },
-  { value: 'CERAI', label: 'Cerai' },
-  { value: 'WAFAT', label: 'Wafat' },
-];
+const EVENT_OPTIONS_BY_ENTITY: Record<
+  EventEntityType,
+  { value: ReportableEventType; label: string }[]
+> = {
+  PASANGAN: [
+    { value: 'MENIKAH', label: 'Menikah' },
+    { value: 'CERAI', label: 'Cerai' },
+    { value: 'WAFAT', label: 'Wafat' },
+  ],
+  ANAK: [
+    { value: 'LAHIR', label: 'Kelahiran' },
+    { value: 'MENIKAH', label: 'Menikah' },
+    { value: 'WAFAT', label: 'Wafat' },
+  ],
+};
 
 export function EventReportModal({
   open,
@@ -181,8 +190,8 @@ export function EventReportModal({
             <span className="mb-1.5 block text-[12px] font-medium text-[#374151]">
               Jenis Peristiwa <span className="text-[#991B1B]">*</span>
             </span>
-            <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-              {EVENT_OPTIONS.map((opt) => {
+            <div className="grid grid-cols-3 gap-1.5">
+              {EVENT_OPTIONS_BY_ENTITY[tipeEntitas].map((opt) => {
                 const active = jenisPeristiwa === opt.value;
                 return (
                   <button
@@ -215,6 +224,10 @@ export function EventReportModal({
                 onChange={(e) => {
                   const next = e.target.value as EventEntityType;
                   setTipeEntitas(next);
+                  const validEvents = EVENT_OPTIONS_BY_ENTITY[next];
+                  if (!validEvents.some((opt) => opt.value === jenisPeristiwa)) {
+                    setJenisPeristiwa(validEvents[0].value);
+                  }
                   if (next === 'PASANGAN') {
                     setIdEntitas(spouses[0] ? String(spouses[0].idPasangan) : '');
                   } else {

@@ -12,7 +12,14 @@ function createMockPrisma() {
       jenisKelamin: 'L',
       divisi: 'Engineering',
       statusNikahAwal: 'Menikah',
-      kartuKeluarga: [{ idKk: 1, statusAktif: true }],
+      kartuKeluarga: [
+        {
+          idKk: 1,
+          statusAktif: true,
+          statusVerifikasi: 'Terverifikasi',
+          tanggalTerbitKk: new Date('2019-01-01T00:00:00.000Z'),
+        },
+      ],
       dataPasangan: [
         {
           idPasangan: 10,
@@ -22,6 +29,8 @@ function createMockPrisma() {
           statusVerifikasi: 'Terverifikasi',
           berhakTunjIstri: true,
           golonganDarah: 'O',
+          tanggalMenikah: new Date('2018-01-01T00:00:00.000Z'),
+          tanggalBerakhir: null,
         },
       ],
       dataAnak: [
@@ -58,7 +67,7 @@ function createMockPrisma() {
 }
 
 describe('ReportingService', () => {
-  describe('exportReport', () => {
+  describe('getPayrollRecap & exportReport (P0-4)', () => {
     it('menghasilkan buffer non-empty untuk format json, csv, xlsx, dan pdf', async () => {
       const service = new ReportingService(createMockPrisma());
 
@@ -93,14 +102,142 @@ describe('ReportingService', () => {
       expect(pdfResult.buffer.subarray(0, 4).toString('utf8')).toBe('%PDF');
     });
 
+    it('P0-4: mengekspor seluruh 550 baris tanpa terpotong di 500 baris', async () => {
+      const totalRows = 550;
+      const allEmployees = Array.from({ length: totalRows }, (_, i) => ({
+        idPegawai: i + 1,
+        nip: `EMP${String(i + 1).padStart(5, '0')}`,
+        namaPegawai: `Pegawai ${i + 1}`,
+        jenisKelamin: 'L',
+        divisi: 'Produksi',
+        statusNikahAwal: 'Menikah',
+        kartuKeluarga: [{ idKk: i + 1, statusAktif: true, statusVerifikasi: 'Terverifikasi' }],
+        dataPasangan: [],
+        dataAnak: [],
+      }));
+
+      const mockPrisma = {
+        pegawaiRef: {
+          count: vi.fn().mockResolvedValue(totalRows),
+          findMany: vi.fn(async ({ skip = 0, take = 500 }: { skip?: number; take?: number }) =>
+            allEmployees.slice(skip, skip + take),
+          ),
+        },
+      } as unknown as PrismaService;
+
+      const service = new ReportingService(mockPrisma);
+      const jsonExport = await service.exportReport({ format: 'json', periode: '2026-11' });
+      const parsed = JSON.parse(jsonExport.buffer.toString('utf8')) as {
+        data: Array<{ nip: string }>;
+        pagination: { total_records: number };
+      };
+      expect(parsed.data).toHaveLength(550);
+      expect(parsed.data[549]?.nip).toBe('EMP00550');
+
+      const csvExport = await service.exportReport({ format: 'csv', periode: '2026-11' });
+      expect(csvExport.buffer.toString('utf8')).toContain('EMP00550');
+    });
+
+    it('P0-4: periode historis mengevaluasi kelayakan sesuai akhir bulan periode, bukan tanggal hari ini', async () => {
+      // Anak lahir 2006-11-15: pada periode 2026-10 (evalDate 2026-10-31) belum 20 tahun -> masih Berhak
+      // Pada periode 2026-12 (evalDate >= 2026-12-01) sudah lewat 20 tahun -> Gugur
+      const mockPrisma = {
+        pegawaiRef: {
+          count: vi.fn().mockResolvedValue(1),
+          findMany: vi.fn().mockResolvedValue([
+            {
+              idPegawai: 1,
+              nip: '202001001',
+              namaPegawai: 'Pegawai Historis',
+              jenisKelamin: 'L',
+              divisi: 'SDM',
+              statusNikahAwal: 'Menikah',
+              kartuKeluarga: [
+                {
+                  idKk: 1,
+                  statusAktif: true,
+                  statusVerifikasi: 'Terverifikasi',
+                  tanggalTerbitKk: new Date('2019-01-01T00:00:00Z'),
+                },
+              ],
+              dataPasangan: [],
+              dataAnak: [
+                {
+                  idAnak: 1,
+                  anakKe: 1,
+                  nikAnak: '1371051511060001',
+                  namaLengkap: 'Anak Batas Usia',
+                  tanggalLahir: new Date('2006-11-15T00:00:00Z'),
+                  statusPernikahan: 'Belum Menikah',
+                  statusHidup: 'Hidup',
+                  statusVerifikasi: 'Terverifikasi',
+                  berhakTunjAnak: false,
+                  urutanPrioritas: null,
+                  golonganDarah: 'A',
+                },
+              ],
+            },
+          ]),
+        },
+      } as unknown as PrismaService;
+
+      const service = new ReportingService(mockPrisma);
+
+      const octRecap = await service.getPayrollRecap({ periode: '2026-10', requirePeriode: true });
+      expect(octRecap.data[0]?.anak_berhak).toBe(1);
+
+      const decRecap = await service.getPayrollRecap({ periode: '2026-12', requirePeriode: true });
+      expect(decRecap.data[0]?.anak_berhak).toBe(0);
+    });
+
+    it('melempar BadRequestException jika requirePeriode=true tanpa periode atau format periode salah', async () => {
+      const service = new ReportingService(createMockPrisma());
+      await expect(service.getPayrollRecap({ requirePeriode: true })).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(
+        service.getPayrollRecap({ periode: '2026-13', requirePeriode: true }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
     it('melempar BadRequestException untuk format ekspor tidak dikenal', async () => {
       const service = new ReportingService(createMockPrisma());
       await expect(service.exportReport({ format: 'xml' })).rejects.toThrow(BadRequestException);
     });
   });
 
-  describe('getH90Warnings', () => {
-    it('hanya mengembalikan anak dalam jendela 1-90 hari sebelum ulang tahun ke-20 dan terurut sisa_hari ASC', async () => {
+  describe('getFamilyMaster (P1-12)', () => {
+    it('mode default (include_inactive=false) memfilter pasangan Hidup & Menikah Aktif serta anak Belum Menikah & Hidup', async () => {
+      const mockPrisma = createMockPrisma();
+      const service = new ReportingService(mockPrisma);
+      await service.getFamilyMaster({ include_inactive: false });
+
+      expect(mockPrisma.pegawaiRef.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          include: expect.objectContaining({
+            dataPasangan: {
+              where: {
+                statusVerifikasi: 'Terverifikasi',
+                statusHidup: 'Hidup',
+                statusPerkawinan: 'Menikah Aktif',
+              },
+            },
+            dataAnak: {
+              where: {
+                statusVerifikasi: 'Terverifikasi',
+                statusHidup: 'Hidup',
+                statusPernikahan: 'Belum Menikah',
+              },
+              orderBy: { anakKe: 'asc' },
+            },
+          }),
+        }),
+      );
+    });
+  });
+
+  describe('getH90Warnings & exportH90Warnings (P2-12)', () => {
+    it('hanya mengembalikan anak dalam jendela 1-90 hari sebelum ulang tahun ke-20 dan mendukung ekspor CSV', async () => {
       const evalDate = new Date('2026-11-01T00:00:00.000Z');
       const mockPrisma = createMockPrisma();
       (mockPrisma.dataAnak.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([
@@ -163,6 +300,10 @@ describe('ReportingService', () => {
       expect(result.total).toBe(3);
       expect(result.data.map((item) => item.id_anak)).toEqual([3, 2, 4]);
       expect(result.data.map((item) => item.sisa_hari)).toEqual([1, 45, 90]);
+
+      const h90Csv = await service.exportH90Warnings({ format: 'csv' });
+      expect(h90Csv.contentType).toContain('text/csv');
+      expect(h90Csv.buffer.length).toBeGreaterThan(0);
     });
   });
 

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
+import { getJwtSecret } from '../../config/security-env';
 import { AdminUsersController } from './admin-users.controller';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
@@ -13,7 +14,7 @@ import { ServiceTokenGuard } from './service-token.guard';
     PassportModule,
     JwtModule.registerAsync({
       useFactory: () => ({
-        secret: process.env.JWT_SECRET || 'dev_secret_change_in_production',
+        secret: getJwtSecret(),
         signOptions: { expiresIn: (process.env.JWT_EXPIRES_IN || '1d') as '1d' },
       }),
     }),

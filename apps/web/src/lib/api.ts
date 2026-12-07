@@ -1,7 +1,8 @@
 import { UserRole } from '@pt-abc/shared';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
-const TOKEN_STORAGE_KEY = 'ptabc_token';
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
+const CSRF_COOKIE_NAME = 'ptabc_csrf';
+const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export interface CurrentUser {
   sub: number;
@@ -28,25 +29,20 @@ export class ApiError extends Error {
   }
 }
 
-export function getStoredToken(): string | null {
-  if (typeof window === 'undefined') {
+export function getCsrfTokenFromCookie(): string | null {
+  if (typeof document === 'undefined') {
     return null;
   }
-  return window.localStorage.getItem(TOKEN_STORAGE_KEY);
-}
-
-export function setStoredToken(token: string): void {
-  if (typeof window === 'undefined') {
-    return;
+  const cookies = document.cookie ? document.cookie.split(';') : [];
+  for (const part of cookies) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const name = part.slice(0, eqIdx).trim();
+    if (name === CSRF_COOKIE_NAME) {
+      return decodeURIComponent(part.slice(eqIdx + 1).trim());
+    }
   }
-  window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
-}
-
-export function clearStoredToken(): void {
-  if (typeof window === 'undefined') {
-    return;
-  }
-  window.localStorage.removeItem(TOKEN_STORAGE_KEY);
+  return null;
 }
 
 export function getDefaultRouteForRole(role: UserRole): string {
@@ -89,14 +85,16 @@ export async function apiFetch<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const token = getStoredToken();
-
+  const method = (options.method || 'GET').toUpperCase();
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type') && !(options.body instanceof FormData)) {
     headers.set('Content-Type', 'application/json');
   }
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`);
+  if (MUTATING_METHODS.has(method)) {
+    const csrf = getCsrfTokenFromCookie();
+    if (csrf && !headers.has('X-CSRF-Token')) {
+      headers.set('X-CSRF-Token', csrf);
+    }
   }
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -127,6 +125,10 @@ export async function getCurrentUser(): Promise<CurrentUser> {
   return apiFetch<CurrentUser>('/auth/me');
 }
 
-export function logout(): void {
-  clearStoredToken();
+export async function logout(): Promise<void> {
+  try {
+    await apiFetch('/auth/logout', { method: 'POST' });
+  } catch {
+    // Tetap bersihkan state klien meskipun server tidak merespons
+  }
 }

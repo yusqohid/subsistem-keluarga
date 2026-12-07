@@ -106,9 +106,36 @@ function HrdDashboardContent() {
     if (isPimpinan) return;
     setEvaluating(true);
     try {
-      const res = await apiFetch<{ message?: string }>('/hrd/evaluate-all', {
+      const res = await apiFetch<{
+        status?: string;
+        job_id?: string;
+        message?: string;
+      }>('/hrd/evaluate-all', {
         method: 'POST',
       });
+
+      if (res?.job_id) {
+        for (let attempt = 0; attempt < 30; attempt += 1) {
+          const job = await apiFetch<{
+            status: 'RUNNING' | 'COMPLETED' | 'FAILED';
+            processedEmployees: number;
+            error?: string;
+          }>(`/hrd/evaluate-all/${res.job_id}`);
+          if (job.status === 'COMPLETED') {
+            showToast(
+              `Evaluasi kelayakan massal selesai (${job.processedEmployees} pegawai diproses).`,
+              'success',
+            );
+            await loadDashboard();
+            return;
+          }
+          if (job.status === 'FAILED') {
+            throw new Error(job.error || 'Job evaluasi massal gagal.');
+          }
+          await new Promise((resolve) => setTimeout(resolve, 400));
+        }
+      }
+
       showToast(
         res?.message || 'Evaluasi kelayakan tunjangan seluruh pegawai selesai dijalankan.',
         'success',
@@ -116,7 +143,11 @@ function HrdDashboardContent() {
       await loadDashboard();
     } catch (err) {
       showToast(
-        err instanceof ApiError ? err.message : 'Gagal menjalankan evaluasi massal.',
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : 'Gagal menjalankan evaluasi massal.',
         'error',
       );
     } finally {
@@ -388,7 +419,8 @@ function HrdDashboardContent() {
               <UserPlus className="mt-0.5 h-5 w-5 shrink-0 text-[#9A3412]" strokeWidth={1.75} aria-hidden="true" />
               <div className="min-w-0 flex-1">
                 <h2 className="text-[13.5px] font-semibold text-[#9A3412]">
-                  Pegawai Baru Berstatus Pending ({dashboard.pending_new_employees.length})
+                  Pegawai Baru Berstatus Pending (
+                  {dashboard.pending_new_employees_total ?? dashboard.pending_new_employees.length})
                 </h2>
                 <p className="mt-0.5 text-[12px] text-[#9A3412]">
                   Pegawai berikut memiliki status nikah awal Belum Terdata dan belum melengkapi Kartu Keluarga.
@@ -446,15 +478,15 @@ function HrdDashboardContent() {
         </div>
 
         <section key={activeTab} aria-live="polite" className="animate-panel-in">
-          {activeTab === 'verifikasi' && !isPimpinan && (
+          {role !== null && activeTab === 'verifikasi' && !isPimpinan && (
             <SideBySideReview
               isReadOnly={isPimpinan}
               onActionComplete={loadDashboard}
             />
           )}
-          {activeTab === 'h90' && <H90WarningTable />}
-          {activeTab === 'rekap' && <RecapExportPanel />}
-          {activeTab === 'audit' && <AuditLogTable />}
+          {role !== null && activeTab === 'h90' && <H90WarningTable />}
+          {role !== null && activeTab === 'rekap' && <RecapExportPanel />}
+          {role !== null && activeTab === 'audit' && <AuditLogTable />}
         </section>
       </div>
     </AppShell>

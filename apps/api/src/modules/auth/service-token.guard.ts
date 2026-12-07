@@ -11,6 +11,9 @@ import { JwtService } from '@nestjs/jwt';
 import { UserRole } from '@pt-abc/shared';
 import { timingSafeEqual } from 'crypto';
 import { Request } from 'express';
+import { getJwtSecret, getRequiredServiceTokens } from '../../config/security-env';
+import { PrismaService } from '../../prisma/prisma.service';
+import { extractSessionJwtFromRequest } from './cookie.util';
 import { JwtPayload } from './jwt.strategy';
 import { ROLES_KEY } from './roles.decorator';
 
@@ -39,30 +42,6 @@ function normalizeIntegrationSubpath(rawUrl: string): string {
   return pathOnly;
 }
 
-function getConfiguredServiceTokens(): Map<string, string> {
-  const tokens = new Map<string, string>();
-  const kepegawaian = process.env.SERVICE_TOKEN_KEPEGAWAIAN?.trim();
-  if (kepegawaian) {
-    tokens.set('kepegawaian', kepegawaian);
-  }
-  const penggajian = process.env.SERVICE_TOKEN_PENGGAJIAN?.trim();
-  if (penggajian) {
-    tokens.set('penggajian', penggajian);
-  }
-
-  for (const [key, value] of Object.entries(process.env)) {
-    if (!key.startsWith('SERVICE_TOKEN_') || !value?.trim()) {
-      continue;
-    }
-    const clientName = key.slice('SERVICE_TOKEN_'.length).toLowerCase().replace(/_/g, '-');
-    if (!tokens.has(clientName)) {
-      tokens.set(clientName, value.trim());
-    }
-  }
-
-  return tokens;
-}
-
 @Injectable()
 export class ServiceTokenGuard implements CanActivate {
   private readonly fallbackJwtService: JwtService;
@@ -70,23 +49,27 @@ export class ServiceTokenGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     @Optional() private readonly jwtService?: JwtService,
+    @Optional() private readonly prisma?: PrismaService,
   ) {
     this.fallbackJwtService = new JwtService({
-      secret: process.env.JWT_SECRET || 'dev_secret_change_in_production',
+      secret: getJwtSecret(),
     });
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<IntegrationRequest>();
     const authHeader = request.headers.authorization;
+    const cookieToken = extractSessionJwtFromRequest(request);
 
-    if (!authHeader || !authHeader.startsWith('Bearer ')) {
-      throw new UnauthorizedException('Token autentikasi tidak ditemukan atau format tidak valid.');
+    let token: string | null = null;
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      token = authHeader.slice(7).trim();
+    } else if (cookieToken) {
+      token = cookieToken;
     }
 
-    const token = authHeader.slice(7).trim();
     if (!token) {
-      throw new UnauthorizedException('Token autentikasi kosong.');
+      throw new UnauthorizedException('Token autentikasi tidak ditemukan atau format tidak valid.');
     }
 
     const rawSubsystemHeader = request.headers['x-subsystem-client'];
@@ -96,7 +79,7 @@ export class ServiceTokenGuard implements CanActivate {
       ?.trim()
       .toLowerCase();
 
-    const configuredTokens = getConfiguredServiceTokens();
+    const configuredTokens = getRequiredServiceTokens();
     let matchedClient: string | null = null;
     for (const [client, expectedToken] of configuredTokens.entries()) {
       if (safeTokenEquals(token, expectedToken)) {
@@ -139,10 +122,34 @@ export class ServiceTokenGuard implements CanActivate {
     let payload: JwtPayload;
     try {
       payload = await jwtClient.verifyAsync<JwtPayload>(token, {
-        secret: process.env.JWT_SECRET || 'dev_secret_change_in_production',
+        secret: getJwtSecret(),
       });
     } catch {
       throw new UnauthorizedException('Token tidak valid atau sudah kedaluwarsa.');
+    }
+
+    const userRepo = (this.prisma as unknown as {
+      userAuth?: {
+        findUnique?: (args: unknown) => Promise<{
+          idUser: number;
+          isActive: boolean;
+          tokenVersion?: number;
+        } | null>;
+      };
+    } | undefined)?.userAuth;
+
+    if (userRepo?.findUnique) {
+      const dbUser = await userRepo.findUnique({
+        where: { idUser: payload.sub },
+        select: { idUser: true, isActive: true, tokenVersion: true },
+      });
+      if (
+        !dbUser ||
+        !dbUser.isActive ||
+        (dbUser.tokenVersion ?? 0) !== (payload.tokenVersion ?? 0)
+      ) {
+        throw new UnauthorizedException('Sesi pengguna tidak aktif atau telah dicabut.');
+      }
     }
 
     const requiredRoles = this.reflector.getAllAndOverride<UserRole[]>(ROLES_KEY, [

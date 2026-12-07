@@ -10,7 +10,6 @@ import {
 import { AlertCircle, CheckCircle2, Edit3, Flag, Plus, X } from 'lucide-react';
 import {
   StatusBadge,
-  StatusTone,
   getVerificationTone,
 } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
@@ -23,34 +22,6 @@ interface ChildrenTabProps {
   hasActiveKk: boolean;
   onSuccess: () => Promise<void>;
   onReportEvent: (child: EssAnak) => void;
-}
-
-function getChildPriorityBadge(child: EssAnak): {
-  label: string;
-  tone: StatusTone;
-  dot?: boolean;
-} {
-  if (child.berhakTunjAnak && child.urutanPrioritas === 1) {
-    return { label: 'Prioritas 1 (Berhak)', tone: 'success' };
-  }
-  if (child.berhakTunjAnak && child.urutanPrioritas === 2) {
-    return { label: 'Prioritas 2 (Berhak)', tone: 'success' };
-  }
-  if (!child.berhakTunjAnak && child.urutanPrioritas !== null && child.urutanPrioritas >= 3) {
-    return { label: `Cadangan (Urutan ${child.urutanPrioritas})`, tone: 'info' };
-  }
-  if (
-    child.statusHidup === 'Wafat' ||
-    child.statusPernikahan === 'Menikah' ||
-    child.statusVerifikasi === 'Diarsipkan' ||
-    (child.statusVerifikasi === 'Terverifikasi' && !child.berhakTunjAnak)
-  ) {
-    return { label: 'Gugur', tone: 'danger', dot: true };
-  }
-  return {
-    label: child.statusVerifikasi || 'Pending',
-    tone: 'warning',
-  };
 }
 
 export function ChildrenTab({
@@ -434,7 +405,10 @@ export function ChildrenTab({
       ) : (
         <div className="space-y-3">
           {childrenList.map((child) => {
-            const badge = getChildPriorityBadge(child);
+            const badge = child.display_status ?? {
+              label: child.statusVerifikasi || 'Pending',
+              tone: 'warning' as const,
+            };
             const canEdit =
               child.statusVerifikasi === 'Draft' ||
               child.statusVerifikasi === 'Perlu Revisi';
@@ -452,7 +426,7 @@ export function ChildrenTab({
                       <StatusBadge tone="neutral">
                         Anak ke-{child.anakKe} ({child.statusAnak})
                       </StatusBadge>
-                      <StatusBadge tone={badge.tone} dot={badge.dot}>
+                      <StatusBadge tone={badge.tone} dot={badge.tone === 'danger'}>
                         {badge.label}
                       </StatusBadge>
                       <StatusBadge tone={getVerificationTone(child.statusVerifikasi)}>

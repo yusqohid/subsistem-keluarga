@@ -137,7 +137,7 @@ Menyediakan status final kelayakan tunjangan istri dan kuota maksimal 2 anak yan
 - **Method & Path**: `GET /api/v1/integration/payroll-recap`
 - **Akses**: `penggajian`, `ADMIN`
 - **Query Parameters**:
-  - `periode` (wajib): Format `YYYY-MM`, misal `2026-11`
+  - `periode` (wajib): Format `YYYY-MM`, misal `2026-11`. Permintaan tanpa `periode` atau format tidak sesuai mengembalikan `400 Bad Request` dengan `details: [{ "field": "periode", "issue": "..." }]`.
   - `divisi` (opsional): Filter per divisi
   - `nip` (opsional): Filter satu pegawai tertentu
   - `page` (opsional, default `1`), `limit` (opsional, default `100`, maks `500`)

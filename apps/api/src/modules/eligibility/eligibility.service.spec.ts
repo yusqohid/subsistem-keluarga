@@ -156,7 +156,73 @@ describe('EligibilityService.runMonthlyEvaluation', () => {
     auditCreateMany.mockClear();
 
     // Run 2 di hari yang sama tanpa perubahan data: 0 baris baru di riwayatPerubahanKeluarga
+    // P2-9: tidak ada update row ulang jika tidak ada diff
+    dataPasanganUpdate.mockClear();
+    dataAnakUpdate.mockClear();
     await service.runMonthlyEvaluation();
     expect(auditCreateMany).not.toHaveBeenCalled();
+    expect(dataPasanganUpdate).not.toHaveBeenCalled();
+    expect(dataAnakUpdate).not.toHaveBeenCalled();
+  });
+
+  it('P1-1: Cron 00:30 WIB tanggal 1 November memakai kalender WIB (bukan 31 Okt UTC) sehingga anak ulang tahun ke-20 pada 31 Okt langsung gugur', async () => {
+    vi.setSystemTime(new Date('2026-11-01T00:30:00+07:00')); // = 2026-10-31T17:30:00Z
+
+    const children: MockChildRow[] = [
+      {
+        idAnak: 201,
+        anakKe: 1,
+        statusAnak: StatusAnak.Kandung,
+        tanggalLahir: new Date('2006-10-31T00:00:00Z'),
+        statusPernikahan: StatusPernikahanAnak.BelumMenikah,
+        statusHidup: StatusHidup.Hidup,
+        statusVerifikasi: StatusVerifikasi.Terverifikasi,
+        berhakTunjAnak: true,
+        urutanPrioritas: 1,
+      },
+    ];
+
+    const pegawaiRecord = {
+      idPegawai: 2,
+      nip: '202104099',
+      jenisKelamin: Gender.L,
+      statusNikahAwal: StatusNikahAwal.BelumMenikah,
+      kartuKeluarga: [{ idKk: 2, statusAktif: true, statusVerifikasi: StatusVerifikasi.Terverifikasi }],
+      dataPasangan: [],
+      dataAnak: children,
+      userAuth: null,
+    };
+
+    const auditCreateMany = vi.fn().mockResolvedValue({ count: 1 });
+    const dataAnakUpdate = vi.fn().mockResolvedValue({});
+
+    const txClient = {
+      pegawaiRef: { findUniqueOrThrow: vi.fn().mockResolvedValue(pegawaiRecord) },
+      dataPasangan: { update: vi.fn(), updateMany: vi.fn() },
+      dataAnak: { update: dataAnakUpdate },
+      riwayatPerubahanKeluarga: { createMany: auditCreateMany },
+    };
+
+    const mockPrisma = {
+      pegawaiRef: { findMany: vi.fn().mockResolvedValue([{ idPegawai: 2 }]) },
+      $transaction: vi.fn(async (cb: (tx: typeof txClient) => Promise<unknown>) => cb(txClient)),
+    } as unknown as PrismaService;
+
+    const service = new EligibilityService(mockPrisma);
+    await service.runMonthlyEvaluation();
+
+    expect(dataAnakUpdate).toHaveBeenCalledWith({
+      where: { idAnak: 201 },
+      data: { berhakTunjAnak: false, urutanPrioritas: null },
+    });
+    expect(auditCreateMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          idEntitasTerkait: 201,
+          jenisPeristiwa: 'AUTO_CUTOFF_20',
+          tanggalEfektif: new Date('2026-11-01T00:00:00.000Z'),
+        }),
+      ],
+    });
   });
 });

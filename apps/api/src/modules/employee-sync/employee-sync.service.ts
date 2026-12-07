@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { StatusNikahAwal } from '@pt-abc/shared';
+import { StatusNikahAwal, StatusVerifikasi } from '@pt-abc/shared';
 import { PrismaService } from '../../prisma/prisma.service';
 import { SyncEmployeesBatchDto } from './employee-sync.dto';
 
@@ -75,7 +75,12 @@ export class EmployeeSyncService {
     const rows = await this.prisma.pegawaiRef.findMany({
       where: {
         statusNikahAwal: StatusNikahAwal.BelumTerdata,
-        kartuKeluarga: { none: {} },
+        kartuKeluarga: {
+          none: {
+            statusAktif: true,
+            statusVerifikasi: StatusVerifikasi.Terverifikasi,
+          },
+        },
       },
       orderBy: { tanggalMasuk: 'desc' },
     });

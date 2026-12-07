@@ -31,6 +31,20 @@ services:
     volumes:
       - minio_data:/data
 
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    container_name: ptabc_keluarga_migrate
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      RUN_MIGRATIONS: "false"
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ptabc_admin}:${POSTGRES_PASSWORD:-changeme_local_dev_only}@postgres:5432/${POSTGRES_DB:-subsistem_keluarga}?schema=public
+    command: ["npx", "prisma", "migrate", "deploy"]
+
   api:
     build:
       context: .
@@ -40,9 +54,12 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       minio:
         condition: service_started
     environment:
+      RUN_MIGRATIONS: "false"
       DATABASE_URL: postgresql://${POSTGRES_USER:-ptabc_admin}:${POSTGRES_PASSWORD:-changeme_local_dev_only}@postgres:5432/${POSTGRES_DB:-subsistem_keluarga}?schema=public
       MINIO_ENDPOINT: minio
       MINIO_PORT: 9000
@@ -51,10 +68,10 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-changeme_minio_dev_only}
       MINIO_BUCKET_NAME: ${MINIO_BUCKET_NAME:-dokumen-keluarga}
       API_PORT: 3001
-      JWT_SECRET: ${JWT_SECRET:-changeme_jwt_secret_dev_only_min_32_chars}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set (min 32 chars)}
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-1d}
-      SERVICE_TOKEN_KEPEGAWAIAN: ${SERVICE_TOKEN_KEPEGAWAIAN:-changeme_service_token_kepegawaian}
-      SERVICE_TOKEN_PENGGAJIAN: ${SERVICE_TOKEN_PENGGAJIAN:-changeme_service_token_penggajian}
+      SERVICE_TOKEN_KEPEGAWAIAN: ${SERVICE_TOKEN_KEPEGAWAIAN:?SERVICE_TOKEN_KEPEGAWAIAN must be set (min 32 chars)}
+      SERVICE_TOKEN_PENGGAJIAN: ${SERVICE_TOKEN_PENGGAJIAN:?SERVICE_TOKEN_PENGGAJIAN must be set (min 32 chars)}
     ports:
       - "3001:3001"
 

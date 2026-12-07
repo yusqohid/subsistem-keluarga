@@ -98,34 +98,27 @@ export default function EssPortalPage() {
     if (!profile) {
       return null;
     }
-    const eligibleSpouse = profile.dataPasangan.some((p) => p.berhakTunjIstri);
-    const pendingSpouse = profile.dataPasangan.some(
-      (p) => p.statusVerifikasi === 'Draft' || p.statusVerifikasi === 'Perlu Revisi',
-    );
-    const eligibleChildren = profile.dataAnak.filter((a) => a.berhakTunjAnak);
-    const reserveChildren = profile.dataAnak.filter(
-      (a) => !a.berhakTunjAnak && a.urutanPrioritas !== null && a.urutanPrioritas >= 3,
-    );
-
-    let tunjIstriStatus: { label: string; tone: 'success' | 'warning' | 'neutral' };
-    if (eligibleSpouse) {
-      tunjIstriStatus = { label: 'Berhak (Ya)', tone: 'success' };
-    } else if (profile.statusNikahAwal === 'Belum Terdata' && !activeKk) {
-      tunjIstriStatus = { label: 'Pending', tone: 'warning' };
-    } else if (pendingSpouse) {
-      tunjIstriStatus = { label: 'Menunggu HRD', tone: 'warning' };
-    } else {
-      tunjIstriStatus = { label: 'Tidak Berhak', tone: 'neutral' };
+    if (profile.eligibility_summary) {
+      return {
+        overallStatus: profile.eligibility_summary.status_kelayakan,
+        tunjIstriStatus: profile.eligibility_summary.status_tunj_istri,
+        eligibleChildrenCount: profile.eligibility_summary.anak_berhak_count,
+        reserveChildrenCount: profile.eligibility_summary.anak_cadangan_count,
+        totalChildrenCount: profile.eligibility_summary.anak_total_count,
+        totalDocsCount: profile.dokumenPendukung.length,
+        reason: profile.eligibility_summary.reason,
+      };
     }
-
     return {
-      tunjIstriStatus,
-      eligibleChildrenCount: eligibleChildren.length,
-      reserveChildrenCount: reserveChildren.length,
+      overallStatus: profile.status_kelayakan ?? 'Pending',
+      tunjIstriStatus: { label: 'Pending', tone: 'warning' as const },
+      eligibleChildrenCount: 0,
+      reserveChildrenCount: 0,
       totalChildrenCount: profile.dataAnak.length,
       totalDocsCount: profile.dokumenPendukung.length,
+      reason: 'Menunggu sinkronisasi status dari server.',
     };
-  }, [profile, activeKk]);
+  }, [profile]);
 
   const stepperSteps = useMemo(() => {
     if (!profile) {
@@ -365,14 +358,17 @@ export default function EssPortalPage() {
                   })}
                 </div>
 
-                {profile.statusNikahAwal === 'Belum Terdata' && !activeKk && (
+                {eligibilitySummary?.overallStatus === 'Pending' && (
                   <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] px-4 py-3 sm:flex-row sm:items-center">
                     <div className="flex items-start gap-2.5 text-[12.5px] text-[#9A3412]">
                       <Info className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                       <p>
-                        <span className="font-semibold">Status Awal Pending:</span> Lengkapi Kartu Keluarga terlebih dahulu untuk mengaktifkan pengajuan tunjangan.
+                        <span className="font-semibold">Status Kelayakan: Pending</span> — {eligibilitySummary.reason}
                       </p>
                     </div>
+                    <StatusBadge tone="warning" className="self-start sm:self-center">
+                      Pending
+                    </StatusBadge>
                   </div>
                 )}
               </section>
@@ -466,6 +462,9 @@ export default function EssPortalPage() {
                   {activeTab === 'dokumen' && (
                     <DocumentsTab
                       documents={profile.dokumenPendukung}
+                      activeKk={activeKk}
+                      spouses={profile.dataPasangan}
+                      childrenList={profile.dataAnak}
                       onSuccess={loadProfile}
                     />
                   )}
@@ -476,9 +475,22 @@ export default function EssPortalPage() {
             <aside className="min-w-0 space-y-5 xl:col-span-4">
               {eligibilitySummary && (
                 <section className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-4">
-                  <h2 className="text-[14px] font-semibold text-[#111827]">
-                    Status Kelayakan &amp; Kuota
-                  </h2>
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-[14px] font-semibold text-[#111827]">
+                      Status Kelayakan &amp; Kuota
+                    </h2>
+                    <StatusBadge
+                      tone={
+                        eligibilitySummary.overallStatus === 'Berhak'
+                          ? 'success'
+                          : eligibilitySummary.overallStatus === 'Pending'
+                            ? 'warning'
+                            : 'neutral'
+                      }
+                    >
+                      {eligibilitySummary.overallStatus}
+                    </StatusBadge>
+                  </div>
                   <div className="divide-y divide-[#F3F4F6] text-[12.5px]">
                     <div className="flex items-center justify-between py-2.5">
                       <span className="text-[#4B5563]">Tunjangan Istri</span>
