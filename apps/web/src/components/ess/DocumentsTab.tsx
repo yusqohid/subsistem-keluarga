@@ -17,7 +17,7 @@ import {
 import { StatusBadge, getVerificationTone } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { API_BASE_URL, ApiError, apiFetch } from '@/lib/api';
-import { formatDateId } from '@/lib/utils';
+import { formatDateId, formatDocumentTypeLabel } from '@/lib/utils';
 import { EssAnak, EssDokumen, EssKartuKeluarga, EssPasangan } from './types';
 
 interface DocumentsTabProps {
@@ -336,7 +336,7 @@ export function DocumentsTab({
                   <div className="flex flex-wrap items-center gap-2">
                     <FileText className="h-4 w-4 text-[#4B5563]" strokeWidth={1.75} aria-hidden="true" />
                     <span className="text-[13.5px] font-semibold text-[#111827]">
-                      {doc.jenisDokumen}
+                      {formatDocumentTypeLabel(doc.jenisDokumen)}
                     </span>
                     <span className="font-mono text-[12px] text-[#4B5563]">
                       {doc.nomorDokumen}

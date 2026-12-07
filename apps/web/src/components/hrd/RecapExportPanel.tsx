@@ -355,7 +355,7 @@ export function RecapExportPanel({ initialNip = '' }: RecapExportPanelProps) {
               <tbody className="divide-y divide-[#F3F4F6] bg-white">
                 {rows.map((row) => (
                   <tr key={row.nip} className="transition-colors hover:bg-[#F9FAFB]">
-                    <td className="whitespace-nowrap px-4 py-3">
+                    <td className="whitespace-nowrap px-4 py-3.5 align-top">
                       <div className="flex items-center gap-2.5">
                         <span
                           aria-hidden="true"
@@ -370,14 +370,16 @@ export function RecapExportPanel({ initialNip = '' }: RecapExportPanelProps) {
                               ({row.jenis_kelamin})
                             </span>
                           </p>
-                          <p className="font-mono text-[11.5px] tabular-nums text-[#6B7280]">
+                          <p className="mt-0.5 font-mono text-[11.5px] tabular-nums text-[#6B7280]">
                             NIP {row.nip}
                           </p>
                         </div>
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-[#374151]">{row.divisi}</td>
-                    <td className="whitespace-nowrap px-3 py-3">
+                    <td className="whitespace-nowrap px-3 py-3.5 align-top text-[#374151]">
+                      {row.divisi}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3.5 align-top">
                       <StatusBadge
                         tone={
                           row.status_tunj_istri === 'Ya'
@@ -390,7 +392,7 @@ export function RecapExportPanel({ initialNip = '' }: RecapExportPanelProps) {
                         {row.status_tunj_istri}
                       </StatusBadge>
                     </td>
-                    <td className="px-3 py-3">
+                    <td className="min-w-[200px] px-3 py-3.5 align-top">
                       <div className="flex items-center gap-2">
                         <div className="flex items-center gap-1" aria-hidden="true">
                           {[1, 2].map((slot) => (
@@ -408,22 +410,22 @@ export function RecapExportPanel({ initialNip = '' }: RecapExportPanelProps) {
                         </span>
                       </div>
                       {row.daftar_anak_berhak.length > 0 && (
-                        <p className="mt-0.5 text-[11.5px] text-[#6B7280]">
+                        <p className="mt-1 text-[11.5px] leading-relaxed text-[#6B7280]">
                           {row.daftar_anak_berhak
-                            .map((c) => `#${c.urutan_prioritas ?? c.anak_ke} ${c.nama}`)
+                            .map((c) => `P${c.urutan_prioritas ?? c.anak_ke}: ${c.nama}`)
                             .join(', ')}
                         </p>
                       )}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3 tabular-nums text-[#374151]">
+                    <td className="whitespace-nowrap px-3 py-3.5 align-top tabular-nums text-[#374151]">
                       {row.anak_cadangan_count}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-[12px] text-[#374151]">
+                    <td className="whitespace-nowrap px-3 py-3.5 align-top text-[12px] text-[#374151]">
                       {row.golongan_darah_keluarga.length > 0
                         ? row.golongan_darah_keluarga.join(', ')
                         : '-'}
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-[12px] text-[#4B5563]">
+                    <td className="min-w-[180px] max-w-xs px-4 py-3.5 align-top text-[12px] leading-relaxed text-[#4B5563]">
                       {row.catatan_kelayakan}
                     </td>
                   </tr>

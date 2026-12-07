@@ -25,7 +25,7 @@ import { AdminUserItem } from '@/components/hrd/types';
 import { StatusBadge, StatusTone } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { ApiError, apiFetch } from '@/lib/api';
-import { cn, formatDateId, formatDateTimeWib } from '@/lib/utils';
+import { cn, formatAdminActionLabel, formatDateId, formatDateTimeWib, getAdminActionTone } from '@/lib/utils';
 
 type AdminTabId = 'users' | 'integrasi' | 'audit';
 
@@ -575,20 +575,29 @@ function AdminPageContent() {
                     <tbody className="divide-y divide-[#F3F4F6] bg-white">
                       {users.map((user) => (
                         <tr key={user.idUser} className="transition-colors hover:bg-[#F9FAFB]">
-                          <td className="whitespace-nowrap px-4 py-3 font-medium text-[#111827]">
+                          <td className="whitespace-nowrap px-4 py-3.5 align-top font-medium text-[#111827]">
                             {user.username}
                           </td>
-                          <td className="whitespace-nowrap px-3 py-3">
+                          <td className="whitespace-nowrap px-3 py-3.5 align-top">
                             <StatusBadge tone={ROLE_TONES[user.role]}>{user.role}</StatusBadge>
                           </td>
-                          <td className="whitespace-nowrap px-3 py-3 text-[12px] text-[#374151]">
-                            {user.pegawai
-                              ? `${user.pegawai.nip} · ${user.pegawai.namaPegawai} (${user.pegawai.divisi})`
-                              : user.idPegawai
-                                ? `ID Pegawai ${user.idPegawai}`
-                                : 'Akun Non-Pegawai'}
+                          <td className="whitespace-nowrap px-3 py-3.5 align-top text-[12px] text-[#374151]">
+                            {user.pegawai ? (
+                              <div>
+                                <p className="font-medium text-[#111827]">
+                                  {user.pegawai.namaPegawai}
+                                </p>
+                                <p className="mt-0.5 font-mono text-[11.5px] tabular-nums text-[#6B7280]">
+                                  NIP {user.pegawai.nip} · {user.pegawai.divisi}
+                                </p>
+                              </div>
+                            ) : user.idPegawai ? (
+                              `ID Pegawai ${user.idPegawai}`
+                            ) : (
+                              'Akun Non-Pegawai'
+                            )}
                           </td>
-                          <td className="whitespace-nowrap px-3 py-3">
+                          <td className="whitespace-nowrap px-3 py-3.5 align-top">
                             <StatusBadge
                               tone={user.isActive ? 'success' : 'danger'}
                               dot={!user.isActive}
@@ -596,10 +605,10 @@ function AdminPageContent() {
                               {user.isActive ? 'Aktif' : 'Nonaktif'}
                             </StatusBadge>
                           </td>
-                          <td className="whitespace-nowrap px-3 py-3 tabular-nums text-[12px] text-[#4B5563]">
+                          <td className="whitespace-nowrap px-3 py-3.5 align-top tabular-nums text-[12px] text-[#4B5563]">
                             {formatDateId(user.createdAt)}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-3 text-right">
+                          <td className="whitespace-nowrap px-4 py-3.5 align-top text-right">
                             <div className="inline-flex gap-2">
                               <button
                                 type="button"
@@ -817,20 +826,22 @@ function AdminPageContent() {
                     </thead>
                     <tbody className="divide-y divide-[#F3F4F6] bg-white">
                       {adminAuditLogs.map((item) => (
-                        <tr key={item.idLog} className="hover:bg-[#F9FAFB]">
-                          <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-[12px] text-[#4B5563]">
+                        <tr key={item.idLog} className="transition-colors hover:bg-[#F9FAFB]">
+                          <td className="whitespace-nowrap px-4 py-3 align-top tabular-nums text-[12px] text-[#4B5563]">
                             {formatDateTimeWib(item.waktuCatat)}
                           </td>
-                          <td className="whitespace-nowrap px-3 py-2.5 font-medium text-[#111827]">
+                          <td className="whitespace-nowrap px-3 py-3 align-top font-medium text-[#111827]">
                             {item.actorUsername}
                           </td>
-                          <td className="whitespace-nowrap px-3 py-2.5">
-                            <StatusBadge tone="info">{item.aksi}</StatusBadge>
+                          <td className="whitespace-nowrap px-3 py-3 align-top">
+                            <StatusBadge tone={getAdminActionTone(item.aksi)}>
+                              {formatAdminActionLabel(item.aksi)}
+                            </StatusBadge>
                           </td>
-                          <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[12px] text-[#374151]">
+                          <td className="whitespace-nowrap px-3 py-3 align-top font-mono text-[12px] text-[#374151]">
                             {item.targetUsername || '-'}
                           </td>
-                          <td className="px-4 py-2.5 text-[12px] text-[#374151]">
+                          <td className="min-w-[220px] max-w-md px-4 py-3 align-top text-[12px] leading-relaxed text-[#374151]">
                             {item.detail || '-'}
                           </td>
                         </tr>

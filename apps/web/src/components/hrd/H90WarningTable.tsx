@@ -227,29 +227,31 @@ export function H90WarningTable() {
               <tbody className="divide-y divide-[#F3F4F6] bg-white">
                 {items.map((row) => (
                   <tr key={row.id_anak} className="transition-colors hover:bg-[#F9FAFB]">
-                    <td className="whitespace-nowrap px-4 py-3">
+                    <td className="whitespace-nowrap px-4 py-3.5 align-top">
                       <p className="font-medium text-[#111827]">{row.nama_pegawai}</p>
-                      <p className="font-mono text-[11.5px] tabular-nums text-[#6B7280]">
+                      <p className="mt-0.5 font-mono text-[11.5px] tabular-nums text-[#6B7280]">
                         NIP {row.nip}
                       </p>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-[#374151]">{row.divisi}</td>
-                    <td className="whitespace-nowrap px-3 py-3">
+                    <td className="whitespace-nowrap px-3 py-3.5 align-top text-[#374151]">
+                      {row.divisi}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3.5 align-top">
                       <p className="font-medium text-[#111827]">{row.nama_anak}</p>
-                      <p className="tabular-nums text-[11.5px] text-[#6B7280]">
+                      <p className="mt-0.5 tabular-nums text-[11.5px] text-[#6B7280]">
                         Anak ke-{row.anak_ke}
                       </p>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3 font-mono text-[12px] tabular-nums text-[#374151]">
+                    <td className="whitespace-nowrap px-3 py-3.5 align-top font-mono text-[12px] tabular-nums text-[#374151]">
                       {row.nik_anak}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3 tabular-nums text-[#374151]">
+                    <td className="whitespace-nowrap px-3 py-3.5 align-top tabular-nums text-[#374151]">
                       {formatDateId(row.tanggal_lahir)}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3 tabular-nums text-[#374151]">
+                    <td className="whitespace-nowrap px-3 py-3.5 align-top tabular-nums text-[#374151]">
                       {formatDateId(row.tanggal_ulang_tahun_20)}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3">
+                    <td className="whitespace-nowrap px-3 py-3.5 align-top">
                       <StatusBadge
                         tone={row.sisa_hari <= 30 ? 'danger' : 'warning'}
                         dot={row.sisa_hari <= 30}
@@ -258,10 +260,10 @@ export function H90WarningTable() {
                         H-{row.sisa_hari} ({row.sisa_hari} hari)
                       </StatusBadge>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3">
+                    <td className="whitespace-nowrap px-4 py-3.5 align-top">
                       <StatusBadge tone={row.berhak_tunj_anak ? 'success' : 'info'}>
                         {row.berhak_tunj_anak
-                          ? `Berhak (Prioritas ${row.urutan_prioritas ?? '-'})`
+                          ? `Berhak · Prioritas ${row.urutan_prioritas ?? '-'}`
                           : 'Cadangan'}
                       </StatusBadge>
                     </td>

@@ -3,30 +3,20 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { DIVISI_LIST, JenisPeristiwa } from '@pt-abc/shared';
 import { AlertCircle, History, RefreshCw, Search } from 'lucide-react';
-import { StatusBadge, StatusTone } from '@/components/ui/StatusBadge';
+import { StatusBadge } from '@/components/ui/StatusBadge';
 import { ApiError, apiFetch } from '@/lib/api';
-import { formatDateId, formatDateTimeWib } from '@/lib/utils';
+import {
+  formatDateId,
+  formatDateTimeWib,
+  formatPeristiwaLabel,
+  formatTipeEntitasLabel,
+  formatTunjanganStatusLabel,
+  getPeristiwaTone,
+  getTunjanganStatusTone,
+} from '@/lib/utils';
 import { AuditLogItem, AuditLogResponse, PaginationMeta } from './types';
 
 const PERISTIWA_OPTIONS = Object.values(JenisPeristiwa);
-
-function getEventTone(jenis: string): StatusTone {
-  switch (jenis) {
-    case 'VERIFIKASI':
-      return 'success';
-    case 'AUTO_PROMOSI':
-      return 'info';
-    case 'AUTO_CUTOFF_20':
-    case 'WAFAT':
-    case 'CERAI':
-      return 'danger';
-    case 'MENIKAH':
-    case 'LAHIR':
-      return 'warning';
-    default:
-      return 'neutral';
-  }
-}
 
 export function AuditLogTable() {
   const [divisi, setDivisi] = useState('');
@@ -153,7 +143,7 @@ export function AuditLogTable() {
             <option value="">Semua Peristiwa</option>
             {PERISTIWA_OPTIONS.map((item) => (
               <option key={item} value={item}>
-                {item}
+                {formatPeristiwaLabel(item)}
               </option>
             ))}
           </select>
@@ -235,35 +225,43 @@ export function AuditLogTable() {
               <tbody className="divide-y divide-[#F3F4F6] bg-white">
                 {logs.map((log) => (
                   <tr key={log.idRiwayat} className="transition-colors hover:bg-[#F9FAFB]">
-                    <td className="whitespace-nowrap px-4 py-3 tabular-nums text-[12px] text-[#4B5563]">
+                    <td className="whitespace-nowrap px-4 py-3.5 align-top tabular-nums text-[12px] text-[#4B5563]">
                       {formatDateTimeWib(log.waktuCatat)}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3">
+                    <td className="whitespace-nowrap px-3 py-3.5 align-top">
                       <p className="font-medium text-[#111827]">
                         {log.pegawai?.namaPegawai ?? `Pegawai #${log.idPegawai}`}
                       </p>
-                      <p className="font-mono text-[11.5px] tabular-nums text-[#6B7280]">
+                      <p className="mt-0.5 font-mono text-[11.5px] tabular-nums text-[#6B7280]">
                         {log.pegawai?.nip ? `NIP ${log.pegawai.nip}` : `ID ${log.idPegawai}`}
                         {log.pegawai?.divisi ? ` · ${log.pegawai.divisi}` : ''}
                       </p>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3">
-                      <StatusBadge tone={getEventTone(log.jenisPeristiwa)}>
-                        {log.jenisPeristiwa}
+                    <td className="whitespace-nowrap px-3 py-3.5 align-top">
+                      <StatusBadge tone={getPeristiwaTone(log.jenisPeristiwa)}>
+                        {formatPeristiwaLabel(log.jenisPeristiwa)}
                       </StatusBadge>
-                      <p className="mt-1 font-mono text-[11px] text-[#6B7280]">
-                        {log.tipeEntitas} #{log.idEntitasTerkait}
+                      <p className="mt-1 text-[11.5px] text-[#6B7280]">
+                        {formatTipeEntitasLabel(log.tipeEntitas, log.idEntitasTerkait)}
                       </p>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3 tabular-nums text-[12px] text-[#4B5563]">
+                    <td className="whitespace-nowrap px-3 py-3.5 align-top tabular-nums text-[12px] text-[#4B5563]">
                       {formatDateId(log.tanggalEfektif)}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-3 text-[12px]">
-                      <span className="text-[#6B7280]">{log.tunjanganSebelum}</span>
-                      <span className="mx-1.5 text-[#6B7280]">ke</span>
-                      <span className="font-semibold text-[#111827]">{log.tunjanganSesudah}</span>
+                    <td className="whitespace-nowrap px-3 py-3.5 align-top text-[12px]">
+                      <div className="inline-flex flex-wrap items-center gap-1.5">
+                        <StatusBadge tone="neutral">
+                          {formatTunjanganStatusLabel(log.tunjanganSebelum)}
+                        </StatusBadge>
+                        <span className="text-[11px] font-medium text-[#6B7280]" aria-label="menjadi">
+                          {' → '}
+                        </span>
+                        <StatusBadge tone={getTunjanganStatusTone(log.tunjanganSesudah)}>
+                          {formatTunjanganStatusLabel(log.tunjanganSesudah)}
+                        </StatusBadge>
+                      </div>
                     </td>
-                    <td className="max-w-xs px-4 py-3 text-[12px] text-[#374151]">
+                    <td className="min-w-[220px] max-w-sm px-4 py-3.5 align-top text-[12px] leading-relaxed text-[#374151]">
                       {log.keterangan || '-'}
                     </td>
                   </tr>

@@ -76,6 +76,7 @@ async function ensureRiwayat(data: {
   tunjanganSebelum: string;
   tunjanganSesudah: string;
   keterangan?: string;
+  waktuCatat?: Date;
 }) {
   const existing = await prisma.riwayatPerubahanKeluarga.findFirst({
     where: {
@@ -89,7 +90,23 @@ async function ensureRiwayat(data: {
   if (existing) {
     return existing;
   }
-  return prisma.riwayatPerubahanKeluarga.create({ data });
+  const ef = data.tanggalEfektif;
+  const waktuCatat =
+    data.waktuCatat ??
+    new Date(Date.UTC(ef.getUTCFullYear(), ef.getUTCMonth(), ef.getUTCDate(), 2, 0, 0));
+  return prisma.riwayatPerubahanKeluarga.create({
+    data: {
+      idPegawai: data.idPegawai,
+      tipeEntitas: data.tipeEntitas,
+      idEntitasTerkait: data.idEntitasTerkait,
+      jenisPeristiwa: data.jenisPeristiwa,
+      tanggalEfektif: data.tanggalEfektif,
+      tunjanganSebelum: data.tunjanganSebelum,
+      tunjanganSesudah: data.tunjanganSesudah,
+      keterangan: data.keterangan,
+      waktuCatat,
+    },
+  });
 }
 
 async function main(): Promise<void> {
@@ -339,37 +356,40 @@ async function main(): Promise<void> {
     idPegawai: budiId,
     tipeEntitas: 'PASANGAN',
     idEntitasTerkait: istriBudi.idPasangan,
-    jenisPeristiwa: 'VERIFIKASI_AWAL',
+    jenisPeristiwa: 'VERIFIKASI',
     tanggalEfektif: new Date('2021-04-01'),
     tunjanganSebelum: 'TIDAK_BERHAK',
     tunjanganSesudah: 'BERHAK_ISTRI',
     keterangan: 'Verifikasi awal istri aktif Budi Santoso',
+    waktuCatat: new Date('2021-04-01T02:15:00Z'),
   });
   await ensureRiwayat({
     idPegawai: budiId,
     tipeEntitas: 'ANAK',
     idEntitasTerkait: anak1Budi.idAnak,
-    jenisPeristiwa: 'VERIFIKASI_AWAL',
+    jenisPeristiwa: 'VERIFIKASI',
     tanggalEfektif: new Date('2021-04-01'),
     tunjanganSebelum: 'TIDAK_BERHAK',
     tunjanganSesudah: 'BERHAK_ANAK_1',
     keterangan: 'Anak ke-1 mendapat prioritas 1',
+    waktuCatat: new Date('2021-04-01T02:16:00Z'),
   });
   await ensureRiwayat({
     idPegawai: budiId,
     tipeEntitas: 'ANAK',
     idEntitasTerkait: anak2Budi.idAnak,
-    jenisPeristiwa: 'VERIFIKASI_AWAL',
+    jenisPeristiwa: 'VERIFIKASI',
     tanggalEfektif: new Date('2022-07-22'),
     tunjanganSebelum: 'TIDAK_BERHAK',
     tunjanganSesudah: 'BERHAK_ANAK_2',
     keterangan: 'Anak ke-2 mendapat prioritas 2',
+    waktuCatat: new Date('2022-07-22T02:30:00Z'),
   });
   await ensureRiwayat({
     idPegawai: budiId,
     tipeEntitas: 'ANAK',
     idEntitasTerkait: anak3Budi.idAnak,
-    jenisPeristiwa: 'VERIFIKASI_AWAL',
+    jenisPeristiwa: 'VERIFIKASI',
     tanggalEfektif: new Date('2024-09-15'),
     tunjanganSebelum: 'TIDAK_BERHAK',
     tunjanganSesudah: 'CADANGAN',
@@ -477,31 +497,34 @@ async function main(): Promise<void> {
     idPegawai: rinaId,
     tipeEntitas: 'PASANGAN',
     idEntitasTerkait: mantanRina.idPasangan,
-    jenisPeristiwa: 'CERAI_HIDUP',
+    jenisPeristiwa: 'CERAI',
     tanggalEfektif: new Date('2023-01-20'),
     tunjanganSebelum: 'TIDAK_BERHAK',
     tunjanganSesudah: 'TIDAK_BERHAK',
     keterangan: 'Pegawai wanita; status perkawinan diperbarui menjadi Cerai Hidup',
+    waktuCatat: new Date('2023-01-20T03:00:00Z'),
   });
   await ensureRiwayat({
     idPegawai: rinaId,
     tipeEntitas: 'ANAK',
     idEntitasTerkait: anak1Rina.idAnak,
-    jenisPeristiwa: 'VERIFIKASI_AWAL',
+    jenisPeristiwa: 'VERIFIKASI',
     tanggalEfektif: new Date('2023-02-15'),
     tunjanganSebelum: 'TIDAK_BERHAK',
     tunjanganSesudah: 'BERHAK_ANAK_1',
     keterangan: 'Hak asuh sah tercatat; anak ke-1 berhak prioritas 1',
+    waktuCatat: new Date('2023-02-15T02:10:00Z'),
   });
   await ensureRiwayat({
     idPegawai: rinaId,
     tipeEntitas: 'ANAK',
     idEntitasTerkait: anak2Rina.idAnak,
-    jenisPeristiwa: 'VERIFIKASI_AWAL',
+    jenisPeristiwa: 'VERIFIKASI',
     tanggalEfektif: new Date('2023-02-15'),
     tunjanganSebelum: 'TIDAK_BERHAK',
     tunjanganSesudah: 'BERHAK_ANAK_2',
     keterangan: 'Hak asuh sah tercatat; anak ke-2 berhak prioritas 2',
+    waktuCatat: new Date('2023-02-15T02:11:00Z'),
   });
 
   // -------------------------------------------------------------------------
@@ -610,6 +633,7 @@ async function main(): Promise<void> {
     tunjanganSebelum: 'BERHAK_ISTRI',
     tunjanganSesudah: 'TIDAK_BERHAK',
     keterangan: 'Istri wafat; data diarsipkan tanpa hard delete',
+    waktuCatat: new Date('2022-05-05T03:00:00Z'),
   });
   await ensureRiwayat({
     idPegawai: hendraId,
@@ -620,6 +644,7 @@ async function main(): Promise<void> {
     tunjanganSebelum: 'BERHAK_ANAK_1',
     tunjanganSesudah: 'GUGUR',
     keterangan: 'Anak ke-1 melewati batas usia 20 tahun',
+    waktuCatat: new Date('2026-02-04T17:01:00Z'),
   });
   await ensureRiwayat({
     idPegawai: hendraId,
@@ -630,6 +655,7 @@ async function main(): Promise<void> {
     tunjanganSebelum: 'BERHAK_ANAK_2',
     tunjanganSesudah: 'BERHAK_ANAK_1',
     keterangan: 'Anak ke-2 naik menjadi prioritas 1 setelah Anak ke-1 gugur usia',
+    waktuCatat: new Date('2026-02-04T17:02:00Z'),
   });
 
   // -------------------------------------------------------------------------
@@ -756,21 +782,23 @@ async function main(): Promise<void> {
     idPegawai: dediId,
     tipeEntitas: 'PASANGAN',
     idEntitasTerkait: istriDedi.idPasangan,
-    jenisPeristiwa: 'VERIFIKASI_AWAL',
+    jenisPeristiwa: 'VERIFIKASI',
     tanggalEfektif: new Date('2024-01-10'),
     tunjanganSebelum: 'TIDAK_BERHAK',
     tunjanganSesudah: 'BERHAK_ISTRI',
     keterangan: 'Verifikasi awal istri aktif Dedi Pratama',
+    waktuCatat: new Date('2024-01-10T02:20:00Z'),
   });
   await ensureRiwayat({
     idPegawai: dediId,
     tipeEntitas: 'ANAK',
     idEntitasTerkait: anak1Dedi.idAnak,
-    jenisPeristiwa: 'ANAK_MENIKAH',
+    jenisPeristiwa: 'MENIKAH',
     tanggalEfektif: new Date('2026-10-15'),
     tunjanganSebelum: 'BERHAK_ANAK_1',
     tunjanganSesudah: 'GUGUR',
     keterangan: 'Anak ke-1 menikah sehingga gugur dari tunjangan anak',
+    waktuCatat: new Date('2026-10-15T02:00:00Z'),
   });
   await ensureRiwayat({
     idPegawai: dediId,
@@ -781,6 +809,7 @@ async function main(): Promise<void> {
     tunjanganSebelum: 'BERHAK_ANAK_2',
     tunjanganSesudah: 'BERHAK_ANAK_1',
     keterangan: 'Anak ke-2 naik menjadi prioritas 1',
+    waktuCatat: new Date('2026-10-15T02:01:00Z'),
   });
   await ensureRiwayat({
     idPegawai: dediId,
@@ -791,6 +820,7 @@ async function main(): Promise<void> {
     tunjanganSebelum: 'CADANGAN',
     tunjanganSesudah: 'BERHAK_ANAK_2',
     keterangan: 'Anak ke-3 otomatis promosi dari Cadangan ke prioritas 2',
+    waktuCatat: new Date('2026-10-15T02:02:00Z'),
   });
 
   // -------------------------------------------------------------------------

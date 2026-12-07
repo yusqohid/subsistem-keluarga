@@ -18,7 +18,13 @@ import {
 import { StatusBadge, getVerificationTone } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { API_BASE_URL, ApiError, apiFetch } from '@/lib/api';
-import { cn, formatDateId } from '@/lib/utils';
+import {
+  cn,
+  formatDateId,
+  formatDocumentTypeLabel,
+  formatPeristiwaLabel,
+  formatTipeEntitasLabel,
+} from '@/lib/utils';
 import { VerificationQueueItem } from './types';
 
 interface SideBySideReviewProps {
@@ -376,7 +382,7 @@ export function SideBySideReview({
             {queue.map((item) => (
               <option key={item.idPengajuan} value={item.idPengajuan}>
                 {item.pegawai.nip} · {item.pegawai.namaPegawai} ({item.pegawai.divisi}) :{' '}
-                {item.jenisDokumen} ({item.nomorDokumen})
+                {formatDocumentTypeLabel(item.jenisDokumen)} ({item.nomorDokumen})
               </option>
             ))}
           </select>
@@ -397,7 +403,8 @@ export function SideBySideReview({
                         : 'border-[#E5E7EB] bg-[#F9FAFB] text-[#374151] hover:bg-[#F3F4F6]',
                     )}
                   >
-                    {item.pegawai.namaPegawai.split(' ')[0]} · {item.jenisDokumen}
+                    {item.pegawai.namaPegawai.split(' ')[0]} ·{' '}
+                    {formatDocumentTypeLabel(item.jenisDokumen)}
                   </button>
                 );
               })}
@@ -426,7 +433,10 @@ export function SideBySideReview({
                   <div>
                     <p className="text-[11px] font-semibold tracking-wider text-[#6B7280] uppercase">
                       Pemohon Verifikasi · Pengajuan #{selectedItem.idPengajuan} ·{' '}
-                      {selectedItem.tipeEntitas} #{selectedItem.idEntitasTerkait}
+                      {formatTipeEntitasLabel(
+                        selectedItem.tipeEntitas,
+                        selectedItem.idEntitasTerkait,
+                      )}
                     </p>
                     <h2 className="mt-0.5 text-[16px] font-semibold text-[#111827]">
                       {selectedItem.pegawai.namaPegawai}
@@ -444,8 +454,12 @@ export function SideBySideReview({
                 {selectedItem.jenisPengajuan === 'PERISTIWA' && (
                   <div className="mt-3 rounded-lg border border-[#FED7AA] bg-[#FFF7ED] p-3 text-[12px] text-[#9A3412]">
                     <p className="font-semibold">
-                      Pelaporan Peristiwa: {selectedItem.jenisPeristiwa} ({selectedItem.tipeEntitas} #
-                      {selectedItem.idEntitasTerkait})
+                      Pelaporan Peristiwa: {formatPeristiwaLabel(selectedItem.jenisPeristiwa)} (
+                      {formatTipeEntitasLabel(
+                        selectedItem.tipeEntitas,
+                        selectedItem.idEntitasTerkait,
+                      )}
+                      )
                     </p>
                     {selectedItem.tanggalEfektif && (
                       <p className="mt-0.5 tabular-nums">
@@ -461,7 +475,9 @@ export function SideBySideReview({
                 <dl className="mt-3 grid grid-cols-2 gap-2.5 rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-3 text-[12px]">
                   <div>
                     <dt className="text-[#6B7280]">Jenis Dokumen</dt>
-                    <dd className="font-semibold text-[#111827]">{selectedItem.jenisDokumen}</dd>
+                    <dd className="font-semibold text-[#111827]">
+                      {formatDocumentTypeLabel(selectedItem.jenisDokumen)}
+                    </dd>
                   </div>
                   <div>
                     <dt className="text-[#6B7280]">Nomor Dokumen</dt>
