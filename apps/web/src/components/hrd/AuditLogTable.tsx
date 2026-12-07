@@ -5,7 +5,7 @@ import { DIVISI_LIST, JenisPeristiwa } from '@pt-abc/shared';
 import { AlertCircle, History, RefreshCw, Search } from 'lucide-react';
 import { StatusBadge, StatusTone } from '@/components/ui/StatusBadge';
 import { ApiError, apiFetch } from '@/lib/api';
-import { formatDateId } from '@/lib/utils';
+import { formatDateId, formatDateTimeWib } from '@/lib/utils';
 import { AuditLogItem, AuditLogResponse, PaginationMeta } from './types';
 
 const PERISTIWA_OPTIONS = Object.values(JenisPeristiwa);
@@ -236,7 +236,7 @@ export function AuditLogTable() {
                 {logs.map((log) => (
                   <tr key={log.idRiwayat} className="transition-colors hover:bg-[#F9FAFB]">
                     <td className="whitespace-nowrap px-4 py-3 tabular-nums text-[12px] text-[#4B5563]">
-                      {formatDateId(log.waktuCatat)}
+                      {formatDateTimeWib(log.waktuCatat)}
                     </td>
                     <td className="whitespace-nowrap px-3 py-3">
                       <p className="font-medium text-[#111827]">

@@ -12,11 +12,9 @@ import {
 } from 'lucide-react';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
-import { ApiError, apiFetch, getStoredToken } from '@/lib/api';
+import { API_BASE_URL, ApiError, apiFetch } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { PaginationMeta, RecapItem, RecapResponse } from './types';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
 
 const EXPORT_FORMATS = [
   { format: 'xlsx', label: 'Unduh XLSX' },
@@ -122,9 +120,7 @@ export function RecapExportPanel() {
       if (divisi) params.set('divisi', divisi);
       if (nip.trim()) params.set('nip', nip.trim());
 
-      const token = getStoredToken();
       const response = await fetch(`${API_BASE_URL}/reports/export?${params.toString()}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
         credentials: 'include',
       });
 

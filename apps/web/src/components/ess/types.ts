@@ -1,10 +1,21 @@
 import {
+  DisplayStatusBadge,
   Gender,
   GolonganDarah,
   HubunganPasangan,
   StatusAnak,
   StatusHidup,
+  StatusToneShared,
 } from '@pt-abc/shared';
+
+export interface EssEligibilitySummary {
+  status_kelayakan: 'Pending' | 'Berhak' | 'Tidak Berhak';
+  status_tunj_istri: DisplayStatusBadge;
+  anak_berhak_count: number;
+  anak_cadangan_count: number;
+  anak_total_count: number;
+  reason: string;
+}
 
 export interface EssKartuKeluarga {
   idKk: number;
@@ -16,6 +27,7 @@ export interface EssKartuKeluarga {
   kotaProvinsi: string;
   tanggalTerbitKk: string;
   statusAktif: boolean;
+  statusVerifikasi?: string;
 }
 
 export interface EssPasangan {
@@ -36,6 +48,11 @@ export interface EssPasangan {
   statusHidup: StatusHidup;
   berhakTunjIstri: boolean;
   statusVerifikasi: string;
+  display_status?: {
+    label: string;
+    tone: StatusToneShared;
+    reason?: string;
+  };
 }
 
 export interface EssAnak {
@@ -57,11 +74,18 @@ export interface EssAnak {
   berhakTunjAnak: boolean;
   urutanPrioritas: number | null;
   statusVerifikasi: string;
+  display_status?: {
+    label: string;
+    tone: StatusToneShared;
+    reason?: string;
+  };
 }
 
 export interface EssDokumen {
   idDokumen: number;
   idPegawai: number;
+  tipeEntitas?: string | null;
+  idEntitasTerkait?: number | null;
   jenisDokumen: string;
   nomorDokumen: string;
   tanggalDokumen: string | null;
@@ -84,6 +108,8 @@ export interface EssProfile {
   statusKepegawaian: string;
   tanggalMasuk: string;
   statusNikahAwal: string;
+  status_kelayakan?: 'Pending' | 'Berhak' | 'Tidak Berhak';
+  eligibility_summary?: EssEligibilitySummary;
   kartuKeluarga: EssKartuKeluarga[];
   dataPasangan: EssPasangan[];
   dataAnak: EssAnak[];

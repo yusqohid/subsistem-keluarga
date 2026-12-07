@@ -395,8 +395,14 @@ export function SpouseTab({
                       >
                         {spouse.statusVerifikasi}
                       </StatusBadge>
-                      <StatusBadge tone={spouse.berhakTunjIstri ? 'success' : 'neutral'}>
-                        {spouse.berhakTunjIstri ? 'Tunj. Istri: Berhak' : 'Tunj. Istri: Tidak Berhak'}
+                      <StatusBadge
+                        tone={spouse.display_status?.tone ?? (spouse.berhakTunjIstri ? 'success' : 'neutral')}
+                      >
+                        {spouse.display_status
+                          ? `Tunj. Istri: ${spouse.display_status.label}`
+                          : spouse.berhakTunjIstri
+                            ? 'Tunj. Istri: Berhak'
+                            : 'Tunj. Istri: Tidak Berhak'}
                       </StatusBadge>
                     </div>
                     <div className="grid grid-cols-1 gap-x-6 gap-y-1 text-[12px] text-[#4B5563] sm:grid-cols-2 lg:grid-cols-3">

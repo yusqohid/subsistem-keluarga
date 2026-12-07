@@ -16,14 +16,15 @@ import {
 } from 'lucide-react';
 import { StatusBadge, getVerificationTone } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
-import { ApiError, apiFetch, getStoredToken } from '@/lib/api';
+import { API_BASE_URL, ApiError, apiFetch } from '@/lib/api';
 import { formatDateId } from '@/lib/utils';
-import { EssDokumen } from './types';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api/v1';
+import { EssAnak, EssDokumen, EssKartuKeluarga, EssPasangan } from './types';
 
 interface DocumentsTabProps {
   documents: EssDokumen[];
+  activeKk?: EssKartuKeluarga | null;
+  spouses?: EssPasangan[];
+  childrenList?: EssAnak[];
   onSuccess: () => Promise<void>;
 }
 
@@ -36,10 +37,17 @@ const JENIS_DOKUMEN_LABELS: Record<JenisDokumen, string> = {
   [JenisDokumen.AKTA_ANGKAT]: 'Akta Pengangkatan Anak',
 };
 
-export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
+export function DocumentsTab({
+  documents,
+  activeKk,
+  spouses = [],
+  childrenList = [],
+  onSuccess,
+}: DocumentsTabProps) {
   const { showToast } = useToast();
   const [jenisDokumen, setJenisDokumen] = useState<JenisDokumen>(JenisDokumen.KK);
   const [nomorDokumen, setNomorDokumen] = useState('');
+  const [selectedEntityRef, setSelectedEntityRef] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   const [uploading, setUploading] = useState(false);
@@ -117,6 +125,13 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
     formData.append('file', selectedFile);
     formData.append('jenis_dokumen', jenisDokumen);
     formData.append('nomor_dokumen', nomorDokumen.trim());
+    if (selectedEntityRef) {
+      const [tipe, idStr] = selectedEntityRef.split(':');
+      if (tipe && idStr) {
+        formData.append('tipe_entitas', tipe);
+        formData.append('id_entitas_terkait', idStr);
+      }
+    }
 
     setUploading(true);
     try {
@@ -128,6 +143,7 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
       setSuccessMessage(msg);
       showToast(msg, 'success');
       setNomorDokumen('');
+      setSelectedEntityRef('');
       setSelectedFile(null);
       await onSuccess();
     } catch (error) {
@@ -151,9 +167,7 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
     setPreviewLoading(true);
 
     try {
-      const token = getStoredToken();
       const response = await fetch(`${API_BASE_URL}/documents/${doc.idDokumen}/preview`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
         credentials: 'include',
       });
 
@@ -263,6 +277,35 @@ export function DocumentsTab({ documents, onSuccess }: DocumentsTabProps) {
             onChange={(e) => handleFileChange(e.target.files?.[0] ?? null)}
             className="mt-1.5 block min-h-11 w-full rounded-lg text-[12px] text-[#374151] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-lg file:border-0 file:bg-[#111827] file:px-3 file:py-2 file:text-[12px] file:font-medium file:text-white hover:file:bg-[#1F2937]"
           />
+        </div>
+
+        <div>
+          <label htmlFor="doc-entity" className="block text-[12px] font-medium text-[#374151]">
+            Tautkan ke Anggota / KK (Opsional)
+          </label>
+          <select
+            id="doc-entity"
+            value={selectedEntityRef}
+            onChange={(e) => setSelectedEntityRef(e.target.value)}
+            className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
+          >
+            <option value="">Otomatis / Umum</option>
+            {activeKk && (
+              <option value={`KK:${activeKk.idKk}`}>
+                KK · {activeKk.noKk} ({activeKk.namaKepalaKeluarga})
+              </option>
+            )}
+            {spouses.map((s) => (
+              <option key={`sp-${s.idPasangan}`} value={`PASANGAN:${s.idPasangan}`}>
+                Pasangan · {s.namaLengkap} ({s.statusVerifikasi})
+              </option>
+            ))}
+            {childrenList.map((c) => (
+              <option key={`ch-${c.idAnak}`} value={`ANAK:${c.idAnak}`}>
+                Anak ke-{c.anakKe} · {c.namaLengkap} ({c.statusVerifikasi})
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="flex justify-end sm:col-span-3">

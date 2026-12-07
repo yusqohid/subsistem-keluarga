@@ -2,19 +2,22 @@
 
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { DIVISI_LIST } from '@pt-abc/shared';
-import { AlertCircle, Clock, RefreshCw, Search } from 'lucide-react';
+import { AlertCircle, Clock, Download, RefreshCw, Search } from 'lucide-react';
 import { StatusBadge } from '@/components/ui/StatusBadge';
-import { ApiError, apiFetch } from '@/lib/api';
-import { formatDateId } from '@/lib/utils';
+import { useToast } from '@/components/ui/ToastProvider';
+import { API_BASE_URL, ApiError, apiFetch } from '@/lib/api';
+import { formatDateId, formatDateTimeWib } from '@/lib/utils';
 import { H90Response, H90WarningItem } from './types';
 
 export function H90WarningTable() {
+  const { showToast } = useToast();
   const [divisi, setDivisi] = useState('');
   const [nip, setNip] = useState('');
   const [items, setItems] = useState<H90WarningItem[]>([]);
   const [generatedAt, setGeneratedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [exportingFormat, setExportingFormat] = useState<string | null>(null);
 
   const loadWarnings = useCallback(async (filterDivisi: string, filterNip: string) => {
     setError(null);
@@ -47,6 +50,38 @@ export function H90WarningTable() {
   function handleFilterSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void loadWarnings(divisi, nip);
+  }
+
+  async function handleExportH90(format: 'xlsx' | 'pdf' | 'csv' | 'json') {
+    setExportingFormat(format);
+    try {
+      const params = new URLSearchParams({ format });
+      if (divisi) params.set('divisi', divisi);
+      if (nip.trim()) params.set('nip', nip.trim());
+      const res = await fetch(`${API_BASE_URL}/reports/h90/export?${params.toString()}`, {
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        throw new Error(`Ekspor H-90 gagal (HTTP ${res.status}).`);
+      }
+      const disposition = res.headers.get('Content-Disposition') || '';
+      const match = disposition.match(/filename="?([^"]+)"?/i);
+      const filename = match?.[1] || `peringatan-dini-h90.${format}`;
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`File ${filename} berhasil diunduh.`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal mengekspor daftar H-90.', 'error');
+    } finally {
+      setExportingFormat(null);
+    }
   }
 
   return (
@@ -157,9 +192,23 @@ export function H90WarningTable() {
             <span>
               Menampilkan <strong className="tabular-nums text-[#111827]">{items.length}</strong> anak dalam jendela peringatan 1 hingga 90 hari sebelum usia 20 tahun.
             </span>
-            {generatedAt && (
-              <span className="tabular-nums">Dievaluasi: {formatDateId(generatedAt)}</span>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {generatedAt && (
+                <span className="tabular-nums">Dievaluasi: {formatDateTimeWib(generatedAt)}</span>
+              )}
+              {(['xlsx', 'pdf', 'csv', 'json'] as const).map((fmt) => (
+                <button
+                  key={fmt}
+                  type="button"
+                  disabled={exportingFormat !== null}
+                  onClick={() => void handleExportH90(fmt)}
+                  className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-2.5 py-1 text-[11.5px] font-medium text-[#111827] hover:bg-[#F9FAFB] disabled:opacity-50"
+                >
+                  <Download className="h-3 w-3" strokeWidth={1.75} aria-hidden="true" />
+                  <span>{exportingFormat === fmt ? '...' : fmt.toUpperCase()}</span>
+                </button>
+              ))}
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="min-w-full border-collapse text-left text-[13px]">

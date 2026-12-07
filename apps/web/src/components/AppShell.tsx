@@ -28,13 +28,12 @@ import {
 import { StatusBadge, StatusTone } from '@/components/ui/StatusBadge';
 import {
   CurrentUser,
-  clearStoredToken,
+  apiFetch,
   getCurrentUser,
   getDefaultRouteForRole,
-  getStoredToken,
   logout,
 } from '@/lib/api';
-import { cn } from '@/lib/utils';
+import { cn, formatDateTimeWib } from '@/lib/utils';
 
 export interface CommandItem {
   id: string;
@@ -129,6 +128,15 @@ const NAV_ITEMS: NavItem[] = [
     group: 'SISTEM',
     match: (pathname, tab) => pathname === '/admin' && tab === 'integrasi',
   },
+  {
+    id: 'admin-audit',
+    href: '/admin?tab=audit',
+    label: 'Audit Sistem',
+    roles: [UserRole.ADMIN],
+    icon: History,
+    group: 'SISTEM',
+    match: (pathname, tab) => pathname === '/admin' && tab === 'audit',
+  },
 ];
 
 const ROLE_TONE: Record<UserRole, StatusTone> = {
@@ -174,6 +182,7 @@ function AppShellInner({
 
   const [user, setUser] = useState<CurrentUser | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(Boolean(requireRoles));
+  const [serverNotifications, setServerNotifications] = useState<NotificationPreviewItem[]>([]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
@@ -188,17 +197,6 @@ function AppShellInner({
     let active = true;
 
     async function verifySession() {
-      const token = getStoredToken();
-      if (!token) {
-        if (requireRoles && requireRoles.length > 0) {
-          router.replace('/login');
-        }
-        if (active) {
-          setCheckingAuth(false);
-        }
-        return;
-      }
-
       try {
         const currentUser = await getCurrentUser();
         if (!active) {
@@ -215,8 +213,40 @@ function AppShellInner({
         }
 
         setUser(currentUser);
+
+        try {
+          const notifRes = await apiFetch<{
+            data: Array<{
+              idNotifikasi: number;
+              judul: string;
+              pesan: string;
+              kategori: string;
+              isRead: boolean;
+              createdAt: string;
+            }>;
+          }>('/notifications');
+          if (active && Array.isArray(notifRes.data)) {
+            setServerNotifications(
+              notifRes.data
+                .filter((n) => !n.isRead)
+                .map((n) => ({
+                  id: `srv-${n.idNotifikasi}`,
+                  title: n.judul,
+                  detail: n.pesan,
+                  meta: formatDateTimeWib(n.createdAt),
+                  tone:
+                    n.kategori === 'REVISI'
+                      ? 'danger'
+                      : n.kategori === 'VERIFIKASI'
+                        ? 'success'
+                        : 'info',
+                })),
+            );
+          }
+        } catch {
+          // Abaikan jika notifikasi gagal dimuat
+        }
       } catch {
-        clearStoredToken();
         if (requireRoles && requireRoles.length > 0) {
           router.replace('/login');
         }
@@ -329,8 +359,14 @@ function AppShellInner({
     );
   }, [allCommandItems, cmdQuery]);
 
-  function handleLogout() {
-    logout();
+  const mergedNotifications = useMemo(
+    () => [...serverNotifications, ...notifications],
+    [serverNotifications, notifications],
+  );
+  const unreadCount = mergedNotifications.length;
+
+  async function handleLogout() {
+    await logout();
     setUser(null);
     router.push('/login');
   }
@@ -403,8 +439,6 @@ function AppShellInner({
       </div>
     );
   }
-
-  const unreadCount = notifications.length;
 
   return (
     <div className="flex min-h-screen flex-col bg-[#F6F6F7] text-[#111827] lg:flex-row">
@@ -584,21 +618,36 @@ function AppShellInner({
                     <span className="text-[13px] font-semibold text-[#111827]">
                       Peringatan &amp; Aktivitas
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => setNotifOpen(false)}
-                      className="rounded-md px-2 py-1 text-[12px] font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
-                    >
-                      Tutup
-                    </button>
+                    <div className="flex items-center gap-1">
+                      {serverNotifications.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void apiFetch('/notifications/read-all', { method: 'PATCH' }).then(
+                              () => setServerNotifications([]),
+                            );
+                          }}
+                          className="rounded-md px-2 py-1 text-[11.5px] font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827]"
+                        >
+                          Tandai Dibaca
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setNotifOpen(false)}
+                        className="rounded-md px-2 py-1 text-[12px] font-medium text-[#4B5563] hover:bg-[#F3F4F6] hover:text-[#111827] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
+                      >
+                        Tutup
+                      </button>
+                    </div>
                   </div>
-                  {notifications.length === 0 ? (
+                  {mergedNotifications.length === 0 ? (
                     <div className="px-4 py-6 text-center text-[12.5px] text-[#6B7280]">
                       Tidak ada peringatan aktif saat ini.
                     </div>
                   ) : (
                     <div className="max-h-72 divide-y divide-[#F3F4F6] overflow-y-auto">
-                      {notifications.map((item) => (
+                      {mergedNotifications.map((item) => (
                         <div key={item.id} className="px-4 py-3 text-[12.5px]">
                           <div className="flex items-start justify-between gap-2">
                             <p className="font-medium text-[#111827]">{item.title}</p>

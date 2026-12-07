@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Database,
   HardDrive,
+  History,
   KeyRound,
   Play,
   Plus,
@@ -19,13 +20,23 @@ import {
   X,
 } from 'lucide-react';
 import { AppShell, CommandItem } from '@/components/AppShell';
+import { AuditLogTable } from '@/components/hrd/AuditLogTable';
 import { AdminUserItem } from '@/components/hrd/types';
 import { StatusBadge, StatusTone } from '@/components/ui/StatusBadge';
 import { useToast } from '@/components/ui/ToastProvider';
 import { ApiError, apiFetch } from '@/lib/api';
-import { cn, formatDateId } from '@/lib/utils';
+import { cn, formatDateId, formatDateTimeWib } from '@/lib/utils';
 
-type AdminTabId = 'users' | 'integrasi';
+type AdminTabId = 'users' | 'integrasi' | 'audit';
+
+interface AdminAuditLogItem {
+  idLog: number;
+  actorUsername: string;
+  aksi: string;
+  targetUsername: string | null;
+  detail: string | null;
+  waktuCatat: string;
+}
 
 interface IntegrationHealth {
   status: 'ok' | 'degraded';
@@ -110,6 +121,8 @@ function AdminPageContent() {
 
   const [health, setHealth] = useState<IntegrationHealth | null>(null);
   const [loadingHealth, setLoadingHealth] = useState(true);
+  const [adminAuditLogs, setAdminAuditLogs] = useState<AdminAuditLogItem[]>([]);
+  const [loadingAdminAudit, setLoadingAdminAudit] = useState(false);
 
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
@@ -132,7 +145,7 @@ function AdminPageContent() {
 
   const tabParam = searchParams.get('tab') as AdminTabId | null;
   useEffect(() => {
-    if (tabParam === 'users' || tabParam === 'integrasi') {
+    if (tabParam === 'users' || tabParam === 'integrasi' || tabParam === 'audit') {
       setActiveTab(tabParam);
     }
   }, [tabParam]);
@@ -174,10 +187,23 @@ function AdminPageContent() {
     }
   }, []);
 
+  const loadAdminAudit = useCallback(async () => {
+    setLoadingAdminAudit(true);
+    try {
+      const res = await apiFetch<{ data: AdminAuditLogItem[] }>('/admin/audit');
+      setAdminAuditLogs(res.data ?? []);
+    } catch {
+      setAdminAuditLogs([]);
+    } finally {
+      setLoadingAdminAudit(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadUsers();
     void loadHealth();
-  }, [loadUsers, loadHealth]);
+    void loadAdminAudit();
+  }, [loadUsers, loadHealth, loadAdminAudit]);
 
   useEffect(() => {
     if (!createOpen && !resetTarget) {
@@ -299,24 +325,40 @@ function AdminPageContent() {
     setFeedback(null);
     setEvaluatingAll(true);
     try {
-      const result = await apiFetch<{ message?: string; evaluatedCount?: number }>(
-        '/hrd/evaluate-all',
-        { method: 'POST' },
-      );
-      const msg =
-        result?.message ||
-        `Evaluasi kelayakan massal selesai dijalankan${
-          typeof result?.evaluatedCount === 'number'
-            ? ` (${result.evaluatedCount} pegawai diproses)`
-            : ''
-        }.`;
+      const result = await apiFetch<{
+        message?: string;
+        job_id?: string;
+      }>('/hrd/evaluate-all', { method: 'POST' });
+
+      let msg = result?.message || 'Evaluasi kelayakan massal dimulai.';
+      if (result?.job_id) {
+        for (let attempt = 0; attempt < 30; attempt += 1) {
+          const job = await apiFetch<{
+            status: 'RUNNING' | 'COMPLETED' | 'FAILED';
+            processedEmployees: number;
+            error?: string;
+          }>(`/hrd/evaluate-all/${result.job_id}`);
+          if (job.status === 'COMPLETED') {
+            msg = `Evaluasi kelayakan massal selesai dijalankan (${job.processedEmployees} pegawai diproses).`;
+            break;
+          }
+          if (job.status === 'FAILED') {
+            throw new Error(job.error || 'Job evaluasi massal gagal.');
+          }
+          await new Promise((resolve) => setTimeout(resolve, 400));
+        }
+      }
+
       setFeedback({ type: 'success', message: msg });
       showToast(msg, 'success');
+      await loadAdminAudit();
     } catch (err) {
       const msg =
         err instanceof ApiError
           ? err.message
-          : 'Gagal memicu evaluasi kelayakan massal.';
+          : err instanceof Error
+            ? err.message
+            : 'Gagal memicu evaluasi kelayakan massal.';
       setFeedback({ type: 'error', message: msg });
       showToast(msg, 'error');
     } finally {
@@ -441,6 +483,21 @@ function AdminPageContent() {
           >
             <Server className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             <span>Mesin &amp; Integrasi Subsistem</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'audit'}
+            onClick={() => selectTab('audit')}
+            className={cn(
+              'inline-flex min-h-11 items-center gap-2 rounded-lg px-3.5 py-2 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]',
+              activeTab === 'audit'
+                ? 'bg-white text-[#111827] shadow-[0_1px_2px_rgba(15,23,42,0.05)]'
+                : 'text-[#4B5563] hover:bg-white/60 hover:text-[#111827]',
+            )}
+          >
+            <History className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+            <span>Log Aktivitas &amp; Audit</span>
           </button>
         </div>
 
@@ -714,6 +771,82 @@ function AdminPageContent() {
                 {SAMPLE_INTEGRATION_PAYLOAD}
               </pre>
             </div>
+          </div>
+        )}
+
+        {activeTab === 'audit' && (
+          <div key="audit" className="animate-panel-in space-y-6">
+            <section className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] px-5 py-3.5">
+                <div>
+                  <h2 className="text-[14.5px] font-semibold text-[#111827]">
+                    Log Aktivitas Administratif (RBAC &amp; Evaluasi)
+                  </h2>
+                  <p className="text-[12px] text-[#6B7280]">
+                    Jejak pembuatan akun, perubahan status aktif, reset kata sandi, dan pemicu evaluasi massal.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void loadAdminAudit()}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-[12.5px] font-medium text-[#111827] hover:bg-[#F9FAFB]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  <span>Segarkan</span>
+                </button>
+              </div>
+              {loadingAdminAudit ? (
+                <div className="p-6 text-center text-[13px] text-[#6B7280]">
+                  Memuat log aktivitas admin...
+                </div>
+              ) : adminAuditLogs.length === 0 ? (
+                <div className="p-6 text-center text-[13px] text-[#6B7280]">
+                  Belum ada aktivitas admin tercatat.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="min-w-full border-collapse text-left text-[13px]">
+                    <thead>
+                      <tr className="border-b border-[#E5E7EB] bg-[#F9FAFB] text-[11px] font-semibold tracking-wider text-[#4B5563] uppercase">
+                        <th className="px-4 py-2.5">Waktu (WIB)</th>
+                        <th className="px-3 py-2.5">Admin</th>
+                        <th className="px-3 py-2.5">Aksi</th>
+                        <th className="px-3 py-2.5">Target</th>
+                        <th className="px-4 py-2.5">Detail</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F3F4F6] bg-white">
+                      {adminAuditLogs.map((item) => (
+                        <tr key={item.idLog} className="hover:bg-[#F9FAFB]">
+                          <td className="whitespace-nowrap px-4 py-2.5 tabular-nums text-[12px] text-[#4B5563]">
+                            {formatDateTimeWib(item.waktuCatat)}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2.5 font-medium text-[#111827]">
+                            {item.actorUsername}
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2.5">
+                            <StatusBadge tone="info">{item.aksi}</StatusBadge>
+                          </td>
+                          <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[12px] text-[#374151]">
+                            {item.targetUsername || '-'}
+                          </td>
+                          <td className="px-4 py-2.5 text-[12px] text-[#374151]">
+                            {item.detail || '-'}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+
+            <section className="space-y-3">
+              <h2 className="text-[14.5px] font-semibold text-[#111827]">
+                Audit Trail Perubahan Keluarga (Append-Only)
+              </h2>
+              <AuditLogTable />
+            </section>
           </div>
         )}
       </div>

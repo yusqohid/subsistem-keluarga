@@ -1,7 +1,6 @@
 import { Gender, UserRole } from '@pt-abc/shared';
 import {
   EssAnak,
-  EssDokumen,
   EssKartuKeluarga,
   EssPasangan,
 } from '@/components/ess/types';
@@ -34,6 +33,7 @@ export interface HrdDashboardResponse {
       };
     }
   >;
+  pending_new_employees_total?: number;
   pending_new_employees: HrdPendingEmployee[];
   recent_activities: AuditLogItem[];
 }
@@ -53,7 +53,23 @@ export interface VerificationPegawai {
   dataAnak: EssAnak[];
 }
 
-export interface VerificationQueueItem extends EssDokumen {
+export interface VerificationQueueItem {
+  idPengajuan: number;
+  idDokumen: number | null;
+  idPegawai: number;
+  jenisPengajuan: 'DATA_KELUARGA' | 'PERISTIWA';
+  tipeEntitas: 'KK' | 'PASANGAN' | 'ANAK';
+  idEntitasTerkait: number;
+  jenisPeristiwa?: string | null;
+  tanggalEfektif?: string | null;
+  keterangan?: string | null;
+  statusPengajuan: string;
+  jenisDokumen: string;
+  nomorDokumen: string;
+  mimeType: string | null;
+  statusValidasi: string;
+  tanggalUnggah: string;
+  createdAt?: string;
   pegawai: VerificationPegawai;
 }
 
