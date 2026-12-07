@@ -27,6 +27,7 @@ async function ensureKartuKeluarga(data: {
   kotaProvinsi: string;
   tanggalTerbitKk: Date;
   statusAktif: boolean;
+  statusVerifikasi?: string;
 }) {
   const existing = await prisma.kartuKeluarga.findFirst({
     where: { idPegawai: data.idPegawai, noKk: data.noKk },
@@ -34,7 +35,12 @@ async function ensureKartuKeluarga(data: {
   if (existing) {
     return existing;
   }
-  return prisma.kartuKeluarga.create({ data });
+  return prisma.kartuKeluarga.create({
+    data: {
+      ...data,
+      statusVerifikasi: data.statusVerifikasi ?? 'Terverifikasi',
+    },
+  });
 }
 
 async function ensureDokumenPendukung(data: {
@@ -314,7 +320,7 @@ async function main(): Promise<void> {
     tanggalDokumen: new Date('2019-07-20'),
     pathFile: 'pegawai/202104015/kk-202104015.pdf',
     mimeType: 'application/pdf',
-    statusValidasi: 'Disetujui',
+    statusValidasi: 'Valid',
     diverifikasiOleh: 'hrd.personalia',
     tanggalVerifikasi: verifiedAt,
   });
@@ -325,7 +331,7 @@ async function main(): Promise<void> {
     tanggalDokumen: new Date('2019-07-15'),
     pathFile: 'pegawai/202104015/buku-nikah-202104015.pdf',
     mimeType: 'application/pdf',
-    statusValidasi: 'Disetujui',
+    statusValidasi: 'Valid',
     diverifikasiOleh: 'hrd.personalia',
     tanggalVerifikasi: verifiedAt,
   });
@@ -463,7 +469,7 @@ async function main(): Promise<void> {
     tanggalDokumen: new Date('2023-01-20'),
     pathFile: 'pegawai/201902088/akta-cerai-201902088.pdf',
     mimeType: 'application/pdf',
-    statusValidasi: 'Disetujui',
+    statusValidasi: 'Valid',
     diverifikasiOleh: 'hrd.personalia',
     tanggalVerifikasi: verifiedAt,
   });
@@ -591,7 +597,7 @@ async function main(): Promise<void> {
     tanggalDokumen: new Date('2022-05-05'),
     pathFile: 'pegawai/201507102/akta-kematian-201507102.pdf',
     mimeType: 'application/pdf',
-    statusValidasi: 'Disetujui',
+    statusValidasi: 'Valid',
     diverifikasiOleh: 'hrd.personalia',
     tanggalVerifikasi: verifiedAt,
   });
@@ -742,7 +748,7 @@ async function main(): Promise<void> {
     tanggalDokumen: new Date('2020-01-15'),
     pathFile: 'pegawai/202401009/kk-202401009.pdf',
     mimeType: 'application/pdf',
-    statusValidasi: 'Disetujui',
+    statusValidasi: 'Valid',
     diverifikasiOleh: 'hrd.personalia',
     tanggalVerifikasi: verifiedAt,
   });
