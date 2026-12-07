@@ -1,12 +1,25 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Post, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  ParseIntPipe,
+  Patch,
+  Post,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@pt-abc/shared';
+import { PrismaService } from '../../prisma/prisma.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { JwtPayload } from '../auth/jwt.strategy';
 import { Roles } from '../auth/roles.decorator';
 import { RolesGuard } from '../auth/roles.guard';
 import { EligibilityService } from '../eligibility/eligibility.service';
-import { RejectVerificationDto } from './family.dto';
+import { CorrectEmployeeInitialDataDto, RejectVerificationDto } from './family.dto';
 import { FamilyService } from './family.service';
 
 @ApiTags('HRD & Verifikasi')
@@ -17,6 +30,7 @@ export class HrdController {
   constructor(
     private readonly familyService: FamilyService,
     private readonly eligibilityService: EligibilityService,
+    private readonly prisma: PrismaService,
   ) {}
 
   @Get('dashboard')
@@ -29,7 +43,7 @@ export class HrdController {
 
   @Get('verifications')
   @Roles(UserRole.HRD)
-  @ApiOperation({ summary: 'Antrean verifikasi dokumen & data keluarga pegawai' })
+  @ApiOperation({ summary: 'Antrean verifikasi pengajuan data & peristiwa keluarga pegawai' })
   @ApiResponse({ status: 200, description: 'Daftar antrean verifikasi' })
   getVerifications() {
     return this.familyService.getVerificationQueue();
@@ -37,16 +51,16 @@ export class HrdController {
 
   @Post('verifications/:id/approve')
   @Roles(UserRole.HRD)
-  @ApiOperation({ summary: 'Setujui & Verifikasi dokumen lalu picu Eligibility Engine' })
-  @ApiResponse({ status: 200, description: 'Dokumen disetujui dan kelayakan dievaluasi' })
+  @ApiOperation({ summary: 'Setujui & Verifikasi pengajuan lalu picu Eligibility Engine secara atomik' })
+  @ApiResponse({ status: 200, description: 'Pengajuan disetujui dan kelayakan dievaluasi' })
   approve(@Param('id', ParseIntPipe) id: number, @Req() req: { user: JwtPayload }) {
     return this.familyService.approveVerification(id, req.user.username);
   }
 
   @Post('verifications/:id/reject')
   @Roles(UserRole.HRD)
-  @ApiOperation({ summary: 'Kembalikan dokumen untuk revisi dengan catatan wajib' })
-  @ApiResponse({ status: 200, description: 'Dokumen dikembalikan ke pegawai untuk revisi' })
+  @ApiOperation({ summary: 'Kembalikan pengajuan untuk revisi dengan catatan wajib' })
+  @ApiResponse({ status: 200, description: 'Pengajuan dikembalikan ke pegawai untuk revisi' })
   reject(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: { user: JwtPayload },
@@ -55,18 +69,49 @@ export class HrdController {
     return this.familyService.rejectVerification(id, req.user.username, dto.catatan_revisi);
   }
 
+  @Patch('employees/:id/initial-data')
+  @Roles(UserRole.HRD)
+  @ApiOperation({ summary: 'Koreksi atau lengkapi data awal pegawai baru oleh HRD dengan audit trail' })
+  @ApiResponse({ status: 200, description: 'Data awal pegawai berhasil diperbarui' })
+  correctInitialData(
+    @Param('id', ParseIntPipe) id: number,
+    @Req() req: { user: JwtPayload },
+    @Body() dto: CorrectEmployeeInitialDataDto,
+  ) {
+    return this.familyService.correctEmployeeInitialData(id, dto, req.user.username);
+  }
+
   @Post('evaluate-all')
+  @HttpCode(HttpStatus.ACCEPTED)
   @Roles(UserRole.HRD, UserRole.ADMIN)
   @ApiOperation({
-    summary: 'Jalankan evaluasi kelayakan tunjangan seluruh pegawai secara manual (pre-payroll cut-off)',
+    summary: 'Mulai job asinkron evaluasi kelayakan tunjangan seluruh pegawai (pre-payroll cut-off)',
   })
-  @ApiResponse({ status: 200, description: 'Evaluasi kelayakan massal berhasil dijalankan' })
-  async evaluateAll() {
-    await this.eligibilityService.runMonthlyEvaluation();
+  @ApiResponse({ status: 202, description: 'Job evaluasi massal dimulai di latar belakang' })
+  async evaluateAll(@Req() req: { user: JwtPayload }) {
+    const job = this.eligibilityService.startAsyncEvaluationJob(req.user.username);
+    if (req.user.role === UserRole.ADMIN) {
+      await this.prisma.auditAktivitasAdmin.create({
+        data: {
+          actorUsername: req.user.username,
+          aksi: 'TRIGGER_EVALUATE_ALL',
+          detail: `Memulai job evaluasi massal ${job.jobId}`,
+        },
+      });
+    }
     return {
-      status: 'ok',
-      message: 'Evaluasi kelayakan tunjangan seluruh pegawai berhasil dijalankan.',
-      evaluatedAt: new Date().toISOString(),
+      status: 'accepted',
+      job_id: job.jobId,
+      message: 'Job evaluasi kelayakan tunjangan seluruh pegawai telah dimulai.',
+      job,
     };
+  }
+
+  @Get('evaluate-all/:jobId')
+  @Roles(UserRole.HRD, UserRole.ADMIN)
+  @ApiOperation({ summary: 'Cek status progres job evaluasi kelayakan massal' })
+  @ApiResponse({ status: 200, description: 'Status job evaluasi massal' })
+  getEvaluateJobStatus(@Param('jobId') jobId: string) {
+    return this.eligibilityService.getEvaluationJobStatus(jobId);
   }
 }

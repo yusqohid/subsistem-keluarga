@@ -12,12 +12,14 @@ import {
   Min,
 } from 'class-validator';
 import {
+  DIVISI_LIST,
   Gender,
   GolonganDarah,
   HubunganPasangan,
   JenisPeristiwa,
   NIK_KK_REGEX,
   StatusAnak,
+  StatusNikahAwal,
 } from '@pt-abc/shared';
 
 export class UpsertKkDto {
@@ -180,9 +182,16 @@ export class ReportEventDto {
   @IsDateString()
   tanggal_efektif!: string;
 
+  @ApiPropertyOptional({ example: 12 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  id_dokumen?: number;
+
   @ApiPropertyOptional({ example: 'Nomor akta cerai 123/AC/2026' })
   @IsOptional()
   @IsString()
+  @MaxLength(500)
   keterangan?: string;
 }
 
@@ -190,5 +199,31 @@ export class RejectVerificationDto {
   @ApiProperty({ example: 'Scan Kartu Keluarga buram, mohon unggah ulang resolusi jelas.' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(1000)
   catatan_revisi!: string;
+}
+
+export class CorrectEmployeeInitialDataDto {
+  @ApiPropertyOptional({ enum: StatusNikahAwal })
+  @IsOptional()
+  @IsEnum(StatusNikahAwal)
+  status_nikah_awal?: StatusNikahAwal;
+
+  @ApiPropertyOptional({ enum: DIVISI_LIST })
+  @IsOptional()
+  @IsIn([...DIVISI_LIST])
+  divisi?: string;
+
+  @ApiPropertyOptional({ example: 'Operator Senior' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(50)
+  jabatan?: string;
+
+  @ApiProperty({ example: 'Melengkapi status nikah awal pegawai baru sesuai arsip HRD' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(300)
+  catatan!: string;
 }
