@@ -1,5 +1,14 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { Gender, StatusHidup } from '@pt-abc/shared';
+import {
+  Gender,
+  PERIODE_REGEX,
+  StatusHidup,
+  StatusPerkawinanPasangan,
+  StatusTunjanganIstriLabel,
+  StatusVerifikasi,
+  getWibPeriodeString,
+  toWibCalendarDate,
+} from '@pt-abc/shared';
 import ExcelJS from 'exceljs';
 import * as Minio from 'minio';
 import PDFDocument from 'pdfkit';
@@ -18,6 +27,42 @@ export interface ExportResult {
   filename: string;
 }
 
+export interface PayrollRecapChildItem {
+  anak_ke: number;
+  urutan_prioritas: number | null;
+  nik_anak: string;
+  nama: string;
+}
+
+export interface PayrollRecapRow {
+  nip: string;
+  nama_pegawai: string;
+  jenis_kelamin: string;
+  divisi: string;
+  status_tunj_istri: StatusTunjanganIstriLabel | string;
+  berhak_tunj_istri: boolean | null;
+  anak_total: number;
+  anak_berhak: number;
+  daftar_anak_berhak: PayrollRecapChildItem[];
+  anak_cadangan_count: number;
+  golongan_darah_keluarga: string[];
+  catatan_kelayakan: string;
+}
+
+export interface PayrollRecapResponse {
+  status: 'success';
+  periode: string;
+  generated_at: string;
+  source: 'snapshot' | 'realtime_eval';
+  pagination: {
+    page: number;
+    limit: number;
+    total_records: number;
+    total_pages: number;
+  };
+  data: PayrollRecapRow[];
+}
+
 @Injectable()
 export class ReportingService {
   private readonly minioClient: Minio.Client;
@@ -33,15 +78,135 @@ export class ReportingService {
     });
   }
 
+  private resolvePeriode(periode: string | undefined, required: boolean): string {
+    if (!periode || periode.trim().length === 0) {
+      if (required) {
+        throw new BadRequestException({
+          message: "Parameter query 'periode' wajib diisi (format YYYY-MM).",
+          details: [{ field: 'periode', issue: 'Wajib diisi dengan format YYYY-MM' }],
+        });
+      }
+      return getWibPeriodeString(new Date());
+    }
+
+    const trimmed = periode.trim();
+    if (!PERIODE_REGEX.test(trimmed)) {
+      throw new BadRequestException({
+        message: "Format parameter 'periode' tidak valid. Gunakan format YYYY-MM.",
+        details: [{ field: 'periode', issue: 'Harus berformat YYYY-MM (misal 2026-11)' }],
+      });
+    }
+    return trimmed;
+  }
+
+  private getEvaluationDateForPeriode(periode: string): {
+    evalDate: Date;
+    isHistorical: boolean;
+  } {
+    const currentPeriode = getWibPeriodeString(new Date());
+    if (periode >= currentPeriode) {
+      return {
+        evalDate: toWibCalendarDate(new Date()),
+        isHistorical: false,
+      };
+    }
+
+    const [yearStr, monthStr] = periode.split('-');
+    const year = Number(yearStr);
+    const month = Number(monthStr);
+    // Hari terakhir bulan periode dalam kalender UTC (mis. 2026-10-31)
+    return {
+      evalDate: new Date(Date.UTC(year, month, 0)),
+      isHistorical: true,
+    };
+  }
+
   async getPayrollRecap(params: {
     periode?: string;
+    requirePeriode?: boolean;
     divisi?: string;
     nip?: string;
     page?: number;
     limit?: number;
-  }) {
-    const page = params.page ?? 1;
-    const limit = Math.min(params.limit ?? 100, 500);
+  }): Promise<PayrollRecapResponse> {
+    const periode = this.resolvePeriode(params.periode, Boolean(params.requirePeriode));
+    const page = Math.max(1, params.page ?? 1);
+    const limit = Math.min(Math.max(1, params.limit ?? 100), 500);
+
+    const { evalDate, isHistorical } = this.getEvaluationDateForPeriode(periode);
+
+    // Jika periode historis memiliki snapshot bulanan tersimpan, gunakan snapshot tersebut (P0-4)
+    const snapshotRepo = (this.prisma as unknown as {
+      rekapKelayakanSnapshot?: {
+        count?: (args: unknown) => Promise<number>;
+        findMany?: (args: unknown) => Promise<
+          Array<{
+            nip: string;
+            namaPegawai: string;
+            jenisKelamin: Gender;
+            divisi: string;
+            statusTunjIstri: string;
+            berhakTunjIstri: boolean | null;
+            anakTotal: number;
+            anakBerhak: number;
+            daftarAnakBerhak: unknown;
+            anakCadanganCount: number;
+            golonganDarahKeluarga: unknown;
+            catatanKelayakan: string;
+            generatedAt: Date;
+          }>
+        >;
+      };
+    }).rekapKelayakanSnapshot;
+
+    if (isHistorical && snapshotRepo?.count && snapshotRepo.findMany) {
+      const snapshotWhere = {
+        periode,
+        ...(params.divisi ? { divisi: params.divisi } : {}),
+        ...(params.nip ? { nip: params.nip } : {}),
+      };
+      const snapshotCount = await snapshotRepo.count({ where: snapshotWhere });
+      if (snapshotCount > 0) {
+        const snapshots = await snapshotRepo.findMany({
+          where: snapshotWhere,
+          orderBy: { nip: 'asc' },
+          skip: (page - 1) * limit,
+          take: limit,
+        });
+
+        return {
+          status: 'success',
+          periode,
+          generated_at: snapshots[0]?.generatedAt?.toISOString() ?? new Date().toISOString(),
+          source: 'snapshot',
+          pagination: {
+            page,
+            limit,
+            total_records: snapshotCount,
+            total_pages: Math.ceil(snapshotCount / limit),
+          },
+          data: snapshots.map((s) => ({
+            nip: s.nip,
+            nama_pegawai: s.namaPegawai,
+            jenis_kelamin: s.jenisKelamin,
+            divisi: s.divisi,
+            status_tunj_istri: s.statusTunjIstri,
+            berhak_tunj_istri: s.berhakTunjIstri,
+            anak_total: s.anakTotal,
+            anak_berhak: s.anakBerhak,
+            daftar_anak_berhak: Array.isArray(s.daftarAnakBerhak)
+              ? (s.daftarAnakBerhak as PayrollRecapChildItem[])
+              : [],
+            anak_cadangan_count: s.anakCadanganCount,
+            golongan_darah_keluarga: Array.isArray(s.golonganDarahKeluarga)
+              ? (s.golonganDarahKeluarga as string[])
+              : [],
+            catatan_kelayakan: s.catatanKelayakan,
+          })),
+        };
+      }
+    }
+
     const where = {
       ...(params.divisi ? { divisi: params.divisi } : {}),
       ...(params.nip ? { nip: params.nip } : {}),
@@ -52,7 +217,9 @@ export class ReportingService {
       this.prisma.pegawaiRef.findMany({
         where,
         include: {
-          kartuKeluarga: { where: { statusAktif: true } },
+          kartuKeluarga: {
+            where: { statusAktif: true, statusVerifikasi: StatusVerifikasi.Terverifikasi },
+          },
           dataPasangan: true,
           dataAnak: { orderBy: { anakKe: 'asc' } },
         },
@@ -62,25 +229,54 @@ export class ReportingService {
       }),
     ]);
 
-    const evalDate = new Date();
     const data = employees.map((emp) => {
+      const kks = isHistorical
+        ? emp.kartuKeluarga.filter(
+            (kk) => !kk.tanggalTerbitKk || kk.tanggalTerbitKk.getTime() <= evalDate.getTime(),
+          )
+        : emp.kartuKeluarga;
+
+      const relevantSpouses = emp.dataPasangan
+        .filter((p) => {
+          if (!isHistorical || !p.tanggalMenikah) return true;
+          return p.tanggalMenikah.getTime() <= evalDate.getTime();
+        })
+        .map((p) => {
+          const endedAfterPeriod =
+            isHistorical &&
+            p.tanggalBerakhir !== null &&
+            p.tanggalBerakhir !== undefined &&
+            p.tanggalBerakhir.getTime() > evalDate.getTime();
+
+          return {
+            idPasangan: p.idPasangan,
+            statusHubungan: p.statusHubungan,
+            statusPerkawinan: endedAfterPeriod
+              ? StatusPerkawinanPasangan.MenikahAktif
+              : p.statusPerkawinan,
+            statusHidup: (endedAfterPeriod ? StatusHidup.Hidup : p.statusHidup) as StatusHidup,
+            statusVerifikasi: p.statusVerifikasi,
+            berhakTunjIstri: p.berhakTunjIstri,
+            tanggalMenikah: p.tanggalMenikah,
+            golonganDarah: p.golonganDarah,
+          };
+        });
+
+      const relevantChildren = emp.dataAnak.filter((a) => {
+        if (!isHistorical || !a.tanggalLahir) return true;
+        return a.tanggalLahir.getTime() <= evalDate.getTime();
+      });
+
       const evaluation = evaluateEmployeeEligibility(
         {
           idPegawai: emp.idPegawai,
           nip: emp.nip,
           jenisKelamin: emp.jenisKelamin as Gender,
           statusNikahAwal: emp.statusNikahAwal,
-          hasVerifiedKk: emp.kartuKeluarga.length > 0,
+          hasVerifiedKk: kks.length > 0,
         },
-        emp.dataPasangan.map((p) => ({
-          idPasangan: p.idPasangan,
-          statusHubungan: p.statusHubungan,
-          statusPerkawinan: p.statusPerkawinan,
-          statusHidup: p.statusHidup as StatusHidup,
-          statusVerifikasi: p.statusVerifikasi,
-          berhakTunjIstri: p.berhakTunjIstri,
-        })),
-        emp.dataAnak.map((a) => ({
+        relevantSpouses,
+        relevantChildren.map((a) => ({
           idAnak: a.idAnak,
           anakKe: a.anakKe,
           tanggalLahir: a.tanggalLahir,
@@ -93,12 +289,23 @@ export class ReportingService {
         evalDate,
       );
 
-      const eligibleChildren = emp.dataAnak.filter((a) => a.berhakTunjAnak);
-      const verifiedChildren = emp.dataAnak.filter((a) => a.statusVerifikasi === 'Terverifikasi');
+      const childEvalById = new Map(evaluation.children.map((c) => [c.idAnak, c]));
+      const eligibleChildren = relevantChildren
+        .filter((a) => childEvalById.get(a.idAnak)?.berhakTunjAnak)
+        .map((a) => ({
+          anak_ke: a.anakKe,
+          urutan_prioritas: childEvalById.get(a.idAnak)?.urutanPrioritas ?? null,
+          nik_anak: a.nikAnak,
+          nama: a.namaLengkap,
+        }));
+
+      const verifiedChildren = relevantChildren.filter(
+        (a) => a.statusVerifikasi === StatusVerifikasi.Terverifikasi,
+      );
       const bloodTypes = Array.from(
         new Set([
-          ...emp.dataPasangan
-            .filter((p) => p.statusVerifikasi === 'Terverifikasi')
+          ...relevantSpouses
+            .filter((p) => p.statusVerifikasi === StatusVerifikasi.Terverifikasi)
             .map((p) => p.golonganDarah),
           ...verifiedChildren.map((a) => a.golonganDarah),
         ]),
@@ -113,12 +320,7 @@ export class ReportingService {
         berhak_tunj_istri: evaluation.berhakTunjIstri,
         anak_total: verifiedChildren.length,
         anak_berhak: eligibleChildren.length,
-        daftar_anak_berhak: eligibleChildren.map((a) => ({
-          anak_ke: a.anakKe,
-          urutan_prioritas: a.urutanPrioritas,
-          nik_anak: a.nikAnak,
-          nama: a.namaLengkap,
-        })),
+        daftar_anak_berhak: eligibleChildren,
         anak_cadangan_count: evaluation.children.filter(
           (c) => !c.berhakTunjAnak && c.urutanPrioritas !== null,
         ).length,
@@ -132,8 +334,9 @@ export class ReportingService {
 
     return {
       status: 'success',
-      periode: params.periode ?? new Date().toISOString().slice(0, 7),
+      periode,
       generated_at: new Date().toISOString(),
+      source: 'realtime_eval',
       pagination: {
         page,
         limit,
@@ -151,8 +354,8 @@ export class ReportingService {
     page?: number;
     limit?: number;
   }) {
-    const page = params.page ?? 1;
-    const limit = Math.min(params.limit ?? 100, 500);
+    const page = Math.max(1, params.page ?? 1);
+    const limit = Math.min(Math.max(1, params.limit ?? 100), 500);
     const where = {
       ...(params.divisi ? { divisi: params.divisi } : {}),
       ...(params.nip ? { nip: params.nip } : {}),
@@ -161,13 +364,30 @@ export class ReportingService {
     const employees = await this.prisma.pegawaiRef.findMany({
       where,
       include: {
-        kartuKeluarga: { where: { statusAktif: true } },
+        kartuKeluarga: {
+          where: params.include_inactive
+            ? { statusAktif: true }
+            : { statusAktif: true, statusVerifikasi: StatusVerifikasi.Terverifikasi },
+        },
         dataPasangan: params.include_inactive
           ? true
-          : { where: { statusVerifikasi: 'Terverifikasi' } },
+          : {
+              where: {
+                statusVerifikasi: StatusVerifikasi.Terverifikasi,
+                statusHidup: StatusHidup.Hidup,
+                statusPerkawinan: StatusPerkawinanPasangan.MenikahAktif,
+              },
+            },
         dataAnak: params.include_inactive
           ? { orderBy: { anakKe: 'asc' } }
-          : { where: { statusVerifikasi: 'Terverifikasi' }, orderBy: { anakKe: 'asc' } },
+          : {
+              where: {
+                statusVerifikasi: StatusVerifikasi.Terverifikasi,
+                statusHidup: StatusHidup.Hidup,
+                statusPernikahan: 'Belum Menikah',
+              },
+              orderBy: { anakKe: 'asc' },
+            },
       },
       orderBy: { nip: 'asc' },
       skip: (page - 1) * limit,
@@ -231,25 +451,59 @@ export class ReportingService {
       );
     }
 
-    const recap = await this.getPayrollRecap({
-      periode: params.periode,
-      divisi: params.divisi,
-      nip: params.nip,
-      page: 1,
-      limit: 500,
-    });
-    const baseFilename = `rekap-kelayakan-keluarga-${recap.periode}`;
+    const allData: PayrollRecapRow[] = [];
+    let currentPage = 1;
+    let firstPageMeta: PayrollRecapResponse | null = null;
+
+    // P0-4: Tarik seluruh halaman sampai total_records (tidak terpotong di 500 baris)
+    while (true) {
+      const pageResult = await this.getPayrollRecap({
+        periode: params.periode,
+        divisi: params.divisi,
+        nip: params.nip,
+        page: currentPage,
+        limit: 500,
+      });
+
+      if (!firstPageMeta) {
+        firstPageMeta = pageResult;
+      }
+
+      allData.push(...pageResult.data);
+
+      if (
+        pageResult.data.length === 0 ||
+        currentPage >= pageResult.pagination.total_pages ||
+        allData.length >= pageResult.pagination.total_records
+      ) {
+        break;
+      }
+      currentPage += 1;
+    }
+
+    const fullRecap: PayrollRecapResponse = {
+      ...(firstPageMeta as PayrollRecapResponse),
+      pagination: {
+        page: 1,
+        limit: allData.length || 1,
+        total_records: firstPageMeta?.pagination.total_records ?? allData.length,
+        total_pages: 1,
+      },
+      data: allData,
+    };
+
+    const baseFilename = `rekap-kelayakan-keluarga-${fullRecap.periode}`;
 
     if (format === 'json') {
       return {
-        buffer: Buffer.from(JSON.stringify(recap, null, 2), 'utf8'),
+        buffer: Buffer.from(JSON.stringify(fullRecap, null, 2), 'utf8'),
         contentType: 'application/json; charset=utf-8',
         filename: `${baseFilename}.json`,
       };
     }
 
     if (format === 'pdf') {
-      const pdfBuffer = await this.buildRecapPdfBuffer(recap);
+      const pdfBuffer = await this.buildRecapPdfBuffer(fullRecap);
       return {
         buffer: pdfBuffer,
         contentType: 'application/pdf',
@@ -257,7 +511,7 @@ export class ReportingService {
       };
     }
 
-    const workbook = this.buildRecapWorkbook(recap.data);
+    const workbook = this.buildRecapWorkbook(fullRecap.data);
     if (format === 'csv') {
       const csvRaw = await workbook.csv.writeBuffer();
       return {
@@ -276,11 +530,14 @@ export class ReportingService {
   }
 
   async getH90Warnings(params?: { divisi?: string; nip?: string; evaluationDate?: Date }) {
-    const evalDate = params?.evaluationDate ?? new Date();
+    const evalDate = params?.evaluationDate
+      ? toWibCalendarDate(params.evaluationDate)
+      : toWibCalendarDate(new Date());
+
     const children = await this.prisma.dataAnak.findMany({
       where: {
-        statusVerifikasi: 'Terverifikasi',
-        statusHidup: 'Hidup',
+        statusVerifikasi: StatusVerifikasi.Terverifikasi,
+        statusHidup: StatusHidup.Hidup,
         statusPernikahan: 'Belum Menikah',
         ...(params?.divisi || params?.nip
           ? {
@@ -341,6 +598,98 @@ export class ReportingService {
       generated_at: evalDate.toISOString(),
       total: data.length,
       data,
+    };
+  }
+
+  async exportH90Warnings(params: {
+    format?: string;
+    divisi?: string;
+    nip?: string;
+  }): Promise<ExportResult> {
+    const format = (params.format ?? 'csv').toLowerCase();
+    if (format !== 'xlsx' && format !== 'pdf' && format !== 'csv' && format !== 'json') {
+      throw new BadRequestException(
+        "Format ekspor tidak valid. Gunakan 'xlsx', 'pdf', 'csv', atau 'json'.",
+      );
+    }
+
+    const h90 = await this.getH90Warnings({ divisi: params.divisi, nip: params.nip });
+    const baseFilename = `peringatan-dini-h90-${getWibPeriodeString(new Date())}`;
+
+    if (format === 'json') {
+      return {
+        buffer: Buffer.from(JSON.stringify(h90, null, 2), 'utf8'),
+        contentType: 'application/json; charset=utf-8',
+        filename: `${baseFilename}.json`,
+      };
+    }
+
+    if (format === 'pdf') {
+      const pdfBuffer = await new Promise<Buffer>((resolve, reject) => {
+        const doc = new PDFDocument({ margin: 40, size: 'A4' });
+        const chunks: Buffer[] = [];
+        doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+        doc.on('end', () => resolve(Buffer.concat(chunks)));
+        doc.on('error', (err: Error) => reject(err));
+
+        doc.fontSize(14).text('Laporan Peringatan Dini H-90 Batas Usia 20 Tahun — PT. ABC');
+        doc.moveDown(0.3);
+        doc.fontSize(10).text(`Tanggal Evaluasi: ${h90.generated_at} | Total Anak: ${h90.total}`);
+        doc.moveDown(0.8);
+
+        if (h90.data.length === 0) {
+          doc.fontSize(10).text('Tidak ada anak dalam jendela peringatan H-90.');
+        } else {
+          for (const [idx, row] of h90.data.entries()) {
+            doc
+              .fontSize(9)
+              .text(
+                `${idx + 1}. NIP ${row.nip} (${row.nama_pegawai}, ${row.divisi}) | Anak ke-${row.anak_ke}: ${row.nama_anak} | Lahir: ${row.tanggal_lahir} | Batas 20 Th: ${row.tanggal_ulang_tahun_20} | Sisa: H-${row.sisa_hari}`,
+              );
+            doc.moveDown(0.25);
+          }
+        }
+        doc.end();
+      });
+
+      return {
+        buffer: pdfBuffer,
+        contentType: 'application/pdf',
+        filename: `${baseFilename}.pdf`,
+      };
+    }
+
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Peringatan H-90');
+    sheet.columns = [
+      { header: 'NIP', key: 'nip', width: 16 },
+      { header: 'Nama Pegawai', key: 'nama_pegawai', width: 24 },
+      { header: 'Divisi', key: 'divisi', width: 16 },
+      { header: 'Nama Anak', key: 'nama_anak', width: 24 },
+      { header: 'Anak Ke', key: 'anak_ke', width: 10 },
+      { header: 'NIK Anak', key: 'nik_anak', width: 20 },
+      { header: 'Tanggal Lahir', key: 'tanggal_lahir', width: 14 },
+      { header: 'Batas 20 Tahun', key: 'tanggal_ulang_tahun_20', width: 14 },
+      { header: 'Sisa Hari', key: 'sisa_hari', width: 12 },
+    ];
+    for (const row of h90.data) {
+      sheet.addRow(row);
+    }
+
+    if (format === 'csv') {
+      const csvRaw = await workbook.csv.writeBuffer();
+      return {
+        buffer: Buffer.from(csvRaw),
+        contentType: 'text/csv; charset=utf-8',
+        filename: `${baseFilename}.csv`,
+      };
+    }
+
+    const xlsxRaw = await workbook.xlsx.writeBuffer();
+    return {
+      buffer: Buffer.from(xlsxRaw),
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      filename: `${baseFilename}.xlsx`,
     };
   }
 
