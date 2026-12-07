@@ -116,6 +116,8 @@ export class ReportingController {
     @Query('divisi') divisi?: string,
     @Query('nip') nip?: string,
     @Query('jenis_peristiwa') jenisPeristiwa?: string,
+    @Query('start_date') startDate?: string,
+    @Query('end_date') endDate?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
@@ -123,9 +125,40 @@ export class ReportingController {
       divisi,
       nip,
       jenisPeristiwa,
+      startDate,
+      endDate,
       page: page ? Number(page) : undefined,
       limit: limit ? Number(limit) : undefined,
     });
+  }
+
+  @Get('reports/audit/export')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HRD, UserRole.PIMPINAN, UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Ekspor riwayat perubahan keluarga (xlsx, pdf, csv, json)' })
+  @ApiQuery({ name: 'format', enum: ['xlsx', 'pdf', 'csv', 'json'], required: false })
+  @ApiResponse({ status: 200, description: 'File ekspor audit trail perubahan keluarga' })
+  async exportAuditLogs(
+    @Res() res: Response,
+    @Query('format') format?: string,
+    @Query('divisi') divisi?: string,
+    @Query('nip') nip?: string,
+    @Query('jenis_peristiwa') jenisPeristiwa?: string,
+    @Query('start_date') startDate?: string,
+    @Query('end_date') endDate?: string,
+  ) {
+    const exported = await this.auditService.exportAuditLogs({
+      format,
+      divisi,
+      nip,
+      jenisPeristiwa,
+      startDate,
+      endDate,
+    });
+    res.setHeader('Content-Type', exported.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${exported.filename}"`);
+    res.send(exported.buffer);
   }
 
   @Get('integration/payroll-recap')

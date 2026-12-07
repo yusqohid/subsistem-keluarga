@@ -11,7 +11,12 @@ import {
 } from '@pt-abc/shared';
 import ExcelJS from 'exceljs';
 import * as Minio from 'minio';
-import PDFDocument from 'pdfkit';
+import { applyXlsxPresentation, toUtf8CsvBuffer } from './excel-report.helper';
+import {
+  formatIndonesianDate,
+  formatIndonesianDateTimeWib,
+  renderStructuredTablePdf,
+} from './pdf-report.helper';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   evaluateEmployeeEligibility,
@@ -511,16 +516,21 @@ export class ReportingService {
       };
     }
 
-    const workbook = this.buildRecapWorkbook(fullRecap.data);
+    const { workbook, sheet } = this.buildRecapWorkbook(fullRecap.data);
     if (format === 'csv') {
-      const csvRaw = await workbook.csv.writeBuffer();
       return {
-        buffer: Buffer.from(csvRaw),
+        buffer: await toUtf8CsvBuffer(workbook),
         contentType: 'text/csv; charset=utf-8',
         filename: `${baseFilename}.csv`,
       };
     }
 
+    applyXlsxPresentation(sheet, {
+      title: 'Rekap Kelayakan Tunjangan Keluarga PT. ABC',
+      subtitle: `Periode: ${fullRecap.periode}   |   Dicetak: ${formatIndonesianDateTimeWib(fullRecap.generated_at)}   |   Total Pegawai: ${fullRecap.data.length}`,
+      textKeys: ['nip'],
+      centerKeys: ['jenis_kelamin', 'berhak_tunj_istri', 'anak_total', 'anak_berhak', 'anak_cadangan_count'],
+    });
     const xlsxRaw = await workbook.xlsx.writeBuffer();
     return {
       buffer: Buffer.from(xlsxRaw),
@@ -625,33 +635,7 @@ export class ReportingService {
     }
 
     if (format === 'pdf') {
-      const pdfBuffer = await new Promise<Buffer>((resolve, reject) => {
-        const doc = new PDFDocument({ margin: 40, size: 'A4' });
-        const chunks: Buffer[] = [];
-        doc.on('data', (chunk: Buffer) => chunks.push(chunk));
-        doc.on('end', () => resolve(Buffer.concat(chunks)));
-        doc.on('error', (err: Error) => reject(err));
-
-        doc.fontSize(14).text('Laporan Peringatan Dini H-90 Batas Usia 20 Tahun — PT. ABC');
-        doc.moveDown(0.3);
-        doc.fontSize(10).text(`Tanggal Evaluasi: ${h90.generated_at} | Total Anak: ${h90.total}`);
-        doc.moveDown(0.8);
-
-        if (h90.data.length === 0) {
-          doc.fontSize(10).text('Tidak ada anak dalam jendela peringatan H-90.');
-        } else {
-          for (const [idx, row] of h90.data.entries()) {
-            doc
-              .fontSize(9)
-              .text(
-                `${idx + 1}. NIP ${row.nip} (${row.nama_pegawai}, ${row.divisi}) | Anak ke-${row.anak_ke}: ${row.nama_anak} | Lahir: ${row.tanggal_lahir} | Batas 20 Th: ${row.tanggal_ulang_tahun_20} | Sisa: H-${row.sisa_hari}`,
-              );
-            doc.moveDown(0.25);
-          }
-        }
-        doc.end();
-      });
-
+      const pdfBuffer = await this.buildH90PdfBuffer(h90);
       return {
         buffer: pdfBuffer,
         contentType: 'application/pdf',
@@ -671,20 +655,31 @@ export class ReportingService {
       { header: 'Tanggal Lahir', key: 'tanggal_lahir', width: 14 },
       { header: 'Batas 20 Tahun', key: 'tanggal_ulang_tahun_20', width: 14 },
       { header: 'Sisa Hari', key: 'sisa_hari', width: 12 },
+      { header: 'Status Tunjangan', key: 'status_tunjangan', width: 22 },
     ];
     for (const row of h90.data) {
-      sheet.addRow(row);
+      sheet.addRow({
+        ...row,
+        status_tunjangan: row.berhak_tunj_anak
+          ? `Berhak · Prioritas ${row.urutan_prioritas ?? '-'}`
+          : 'Cadangan',
+      });
     }
 
     if (format === 'csv') {
-      const csvRaw = await workbook.csv.writeBuffer();
       return {
-        buffer: Buffer.from(csvRaw),
+        buffer: await toUtf8CsvBuffer(workbook),
         contentType: 'text/csv; charset=utf-8',
         filename: `${baseFilename}.csv`,
       };
     }
 
+    applyXlsxPresentation(sheet, {
+      title: 'Laporan Peringatan Dini H-90 Batas Usia 20 Tahun PT. ABC',
+      subtitle: `Tanggal Evaluasi: ${formatIndonesianDateTimeWib(h90.generated_at)}   |   Total Anak: ${h90.total}`,
+      textKeys: ['nip', 'nik_anak'],
+      centerKeys: ['anak_ke', 'tanggal_lahir', 'tanggal_ulang_tahun_20', 'sisa_hari'],
+    });
     const xlsxRaw = await workbook.xlsx.writeBuffer();
     return {
       buffer: Buffer.from(xlsxRaw),
@@ -738,22 +733,23 @@ export class ReportingService {
 
   private buildRecapWorkbook(
     rows: Awaited<ReturnType<ReportingService['getPayrollRecap']>>['data'],
-  ): ExcelJS.Workbook {
+  ): { workbook: ExcelJS.Workbook; sheet: ExcelJS.Worksheet } {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet('Rekap Kelayakan');
 
     sheet.columns = [
       { header: 'NIP', key: 'nip', width: 16 },
-      { header: 'Nama Pegawai', key: 'nama_pegawai', width: 28 },
+      { header: 'Nama Pegawai', key: 'nama_pegawai', width: 26 },
       { header: 'JK', key: 'jenis_kelamin', width: 6 },
-      { header: 'Divisi', key: 'divisi', width: 20 },
+      { header: 'Divisi', key: 'divisi', width: 18 },
       { header: 'Status Tunj. Istri', key: 'status_tunj_istri', width: 18 },
-      { header: 'Berhak Tunj. Istri', key: 'berhak_tunj_istri', width: 18 },
+      { header: 'Berhak Tunj. Istri', key: 'berhak_tunj_istri', width: 16 },
       { header: 'Anak Total', key: 'anak_total', width: 12 },
       { header: 'Anak Berhak', key: 'anak_berhak', width: 12 },
+      { header: 'Daftar Anak Berhak', key: 'daftar_anak_berhak', width: 32 },
       { header: 'Anak Cadangan', key: 'anak_cadangan_count', width: 14 },
       { header: 'Gol. Darah Keluarga', key: 'golongan_darah_keluarga', width: 20 },
-      { header: 'Catatan', key: 'catatan_kelayakan', width: 28 },
+      { header: 'Catatan', key: 'catatan_kelayakan', width: 34 },
     ];
 
     for (const row of rows) {
@@ -767,46 +763,207 @@ export class ReportingService {
           row.berhak_tunj_istri === null ? 'Pending' : row.berhak_tunj_istri ? 'Ya' : 'Tidak',
         anak_total: row.anak_total,
         anak_berhak: row.anak_berhak,
+        daftar_anak_berhak:
+          row.daftar_anak_berhak.length > 0
+            ? row.daftar_anak_berhak
+                .map((c) => `P${c.urutan_prioritas ?? c.anak_ke}: ${c.nama}`)
+                .join(', ')
+            : '-',
         anak_cadangan_count: row.anak_cadangan_count,
         golongan_darah_keluarga: row.golongan_darah_keluarga.join(', '),
         catatan_kelayakan: row.catatan_kelayakan,
       });
     }
 
-    return workbook;
+    return { workbook, sheet };
+  }
+
+  private buildH90PdfBuffer(
+    h90: Awaited<ReturnType<ReportingService['getH90Warnings']>>,
+  ): Promise<Buffer> {
+    const kritisCount = h90.data.filter((row) => row.sisa_hari <= 30).length;
+    const berhakCount = h90.data.filter((row) => row.berhak_tunj_anak).length;
+    const cadanganCount = h90.data.length - berhakCount;
+
+    return renderStructuredTablePdf({
+      title: 'Laporan Peringatan Dini H-90 Batas Usia 20 Tahun',
+      subtitle: `Tanggal Evaluasi: ${formatIndonesianDateTimeWib(h90.generated_at)}   ·   Jendela Pemantauan: 90 Hari ke Depan`,
+      cards: [
+        { label: 'Total Anak H-90', value: String(h90.total), accentColor: '#1E293B' },
+        { label: 'Kritis (<= 30 Hari)', value: String(kritisCount), accentColor: '#DC2626' },
+        { label: 'Berhak Tunjangan', value: String(berhakCount), accentColor: '#16A34A' },
+        { label: 'Cadangan', value: String(cadanganCount), accentColor: '#2563EB' },
+      ],
+      columns: [
+        {
+          header: 'No',
+          width: 28,
+          align: 'center',
+          render: (_row, index) => ({ primary: String(index + 1), color: '#4B5563' }),
+        },
+        {
+          header: 'Pegawai',
+          width: 135,
+          render: (row) => ({
+            primary: row.nama_pegawai,
+            secondary: `NIP ${row.nip} · ${row.divisi}`,
+            bold: true,
+          }),
+        },
+        {
+          header: 'Nama Anak',
+          width: 145,
+          render: (row) => ({
+            primary: row.nama_anak,
+            secondary: `Anak ke-${row.anak_ke}`,
+            bold: true,
+          }),
+        },
+        {
+          header: 'NIK Anak',
+          width: 110,
+          render: (row) => ({ primary: row.nik_anak, color: '#374151' }),
+        },
+        {
+          header: 'Tgl Lahir',
+          width: 75,
+          render: (row) => ({ primary: formatIndonesianDate(row.tanggal_lahir), color: '#374151' }),
+        },
+        {
+          header: 'Batas 20 Th',
+          width: 75,
+          render: (row) => ({
+            primary: formatIndonesianDate(row.tanggal_ulang_tahun_20),
+            color: '#374151',
+          }),
+        },
+        {
+          header: 'Sisa Hari',
+          width: 76,
+          align: 'center',
+          render: (row) => ({
+            badge:
+              row.sisa_hari <= 30
+                ? { text: `H-${row.sisa_hari} (${row.sisa_hari}h)`, bgColor: '#FEE2E2', textColor: '#991B1B' }
+                : { text: `H-${row.sisa_hari} (${row.sisa_hari}h)`, bgColor: '#FEF3C7', textColor: '#92400E' },
+          }),
+        },
+        {
+          header: 'Status Tunjangan',
+          width: 125,
+          render: (row) => ({
+            badge: row.berhak_tunj_anak
+              ? {
+                  text: `Berhak · Prioritas ${row.urutan_prioritas ?? '-'}`,
+                  bgColor: '#DCFCE7',
+                  textColor: '#166534',
+                }
+              : {
+                  text: 'Cadangan',
+                  bgColor: '#DBEAFE',
+                  textColor: '#1E40AF',
+                },
+          }),
+        },
+      ],
+      rows: h90.data,
+      emptyMessage: 'Tidak ada anak dalam jendela peringatan H-90 pada tanggal evaluasi ini.',
+    });
   }
 
   private buildRecapPdfBuffer(
     recap: Awaited<ReturnType<ReportingService['getPayrollRecap']>>,
   ): Promise<Buffer> {
-    return new Promise<Buffer>((resolve, reject) => {
-      const doc = new PDFDocument({ margin: 40, size: 'A4' });
-      const chunks: Buffer[] = [];
+    const berhakIstriCount = recap.data.filter((row) => row.status_tunj_istri === 'Ya').length;
+    const totalAnakBerhak = recap.data.reduce((sum, row) => sum + row.anak_berhak, 0);
+    const totalAnakCadangan = recap.data.reduce((sum, row) => sum + row.anak_cadangan_count, 0);
 
-      doc.on('data', (chunk: Buffer) => chunks.push(chunk));
-      doc.on('end', () => resolve(Buffer.concat(chunks)));
-      doc.on('error', (err: Error) => reject(err));
-
-      doc.fontSize(14).text('Rekap Kelayakan Tunjangan Keluarga PT. ABC', { align: 'left' });
-      doc.moveDown(0.3);
-      doc.fontSize(10).text(`Periode: ${recap.periode} | Dibuat: ${recap.generated_at}`);
-      doc.text(`Total Pegawai: ${recap.data.length}`);
-      doc.moveDown(0.8);
-
-      if (recap.data.length === 0) {
-        doc.fontSize(10).text('Tidak ada data kelayakan keluarga untuk filter yang dipilih.');
-      } else {
-        for (const [index, row] of recap.data.entries()) {
-          doc
-            .fontSize(9)
-            .text(
-              `${index + 1}. ${row.nip} - ${row.nama_pegawai} (${row.divisi}, ${row.jenis_kelamin}) | Tunj. Istri: ${row.status_tunj_istri} | Anak Berhak: ${row.anak_berhak}/${row.anak_total} (Cadangan: ${row.anak_cadangan_count}) | ${row.catatan_kelayakan}`,
-            );
-          doc.moveDown(0.25);
-        }
-      }
-
-      doc.end();
+    return renderStructuredTablePdf({
+      title: 'Rekap Kelayakan Tunjangan Keluarga PT. ABC',
+      subtitle: `Periode Penggajian: ${recap.periode}   ·   Dicetak: ${formatIndonesianDateTimeWib(recap.generated_at)}`,
+      cards: [
+        { label: 'Total Pegawai', value: String(recap.data.length), accentColor: '#1E293B' },
+        { label: 'Berhak Tunj. Istri', value: String(berhakIstriCount), accentColor: '#16A34A' },
+        { label: 'Total Anak Berhak', value: String(totalAnakBerhak), accentColor: '#2563EB' },
+        { label: 'Total Anak Cadangan', value: String(totalAnakCadangan), accentColor: '#D97706' },
+      ],
+      columns: [
+        {
+          header: 'No',
+          width: 28,
+          align: 'center',
+          render: (_row, index) => ({ primary: String(index + 1), color: '#4B5563' }),
+        },
+        {
+          header: 'NIP',
+          width: 78,
+          render: (row) => ({ primary: row.nip, color: '#374151' }),
+        },
+        {
+          header: 'Pegawai & Divisi',
+          width: 145,
+          render: (row) => ({
+            primary: row.nama_pegawai,
+            secondary: `${row.divisi} · ${row.jenis_kelamin === 'L' ? 'Laki-laki' : 'Perempuan'}`,
+            bold: true,
+          }),
+        },
+        {
+          header: 'Tunj. Istri',
+          width: 68,
+          align: 'center',
+          render: (row) => ({
+            badge:
+              row.status_tunj_istri === 'Ya'
+                ? { text: 'Ya', bgColor: '#DCFCE7', textColor: '#166534' }
+                : row.status_tunj_istri === 'Pending'
+                  ? { text: 'Pending', bgColor: '#FEF3C7', textColor: '#92400E' }
+                  : { text: 'Tidak', bgColor: '#F3F4F6', textColor: '#4B5563' },
+          }),
+        },
+        {
+          header: 'Anak Berhak',
+          width: 160,
+          render: (row) => ({
+            primary: `${row.anak_berhak} / ${row.anak_total} Anak Berhak`,
+            secondary:
+              row.daftar_anak_berhak.length > 0
+                ? row.daftar_anak_berhak
+                    .map((c) => `P${c.urutan_prioritas ?? c.anak_ke}: ${c.nama}`)
+                    .join(', ')
+                : undefined,
+            bold: true,
+          }),
+        },
+        {
+          header: 'Cad.',
+          width: 42,
+          align: 'center',
+          render: (row) => ({
+            primary: String(row.anak_cadangan_count),
+            color: row.anak_cadangan_count > 0 ? '#1E40AF' : '#6B7280',
+          }),
+        },
+        {
+          header: 'Gol. Darah',
+          width: 66,
+          align: 'center',
+          render: (row) => ({
+            primary:
+              row.golongan_darah_keluarga.length > 0
+                ? row.golongan_darah_keluarga.join(', ')
+                : '-',
+            color: '#374151',
+          }),
+        },
+        {
+          header: 'Catatan Kelayakan',
+          width: 182,
+          render: (row) => ({ primary: row.catatan_kelayakan, color: '#374151' }),
+        },
+      ],
+      rows: recap.data,
+      emptyMessage: 'Tidak ada data kelayakan keluarga untuk filter yang dipilih.',
     });
   }
 }
