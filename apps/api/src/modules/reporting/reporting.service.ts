@@ -13,6 +13,7 @@ import ExcelJS from 'exceljs';
 import * as Minio from 'minio';
 import { applyXlsxPresentation, toUtf8CsvBuffer } from './excel-report.helper';
 import {
+  buildOfficialLetterNumber,
   formatIndonesianDate,
   formatIndonesianDateTimeWib,
   renderStructuredTablePdf,
@@ -781,19 +782,16 @@ export class ReportingService {
   private buildH90PdfBuffer(
     h90: Awaited<ReturnType<ReportingService['getH90Warnings']>>,
   ): Promise<Buffer> {
-    const kritisCount = h90.data.filter((row) => row.sisa_hari <= 30).length;
-    const berhakCount = h90.data.filter((row) => row.berhak_tunj_anak).length;
-    const cadanganCount = h90.data.length - berhakCount;
-
     return renderStructuredTablePdf({
       title: 'Laporan Peringatan Dini H-90 Batas Usia 20 Tahun',
-      subtitle: `Tanggal Evaluasi: ${formatIndonesianDateTimeWib(h90.generated_at)}   ·   Jendela Pemantauan: 90 Hari ke Depan`,
-      cards: [
-        { label: 'Total Anak H-90', value: String(h90.total), accentColor: '#1E293B' },
-        { label: 'Kritis (<= 30 Hari)', value: String(kritisCount), accentColor: '#DC2626' },
-        { label: 'Berhak Tunjangan', value: String(berhakCount), accentColor: '#16A34A' },
-        { label: 'Cadangan', value: String(cadanganCount), accentColor: '#2563EB' },
-      ],
+      subtitle: `Tanggal Evaluasi: ${formatIndonesianDateTimeWib(h90.generated_at)}   ·   Total Anak: ${h90.total}`,
+      letter: {
+        nomorSurat: buildOfficialLetterNumber('H90', new Date()),
+        perihal: 'Laporan Peringatan Dini H-90 Batas Usia Anak 20 Tahun',
+        kepada: ['Pimpinan & Bagian Penggajian', 'PT. ABC', 'Di Tempat'],
+        pembuka:
+          'Dengan hormat, bersama surat ini kami sampaikan daftar anak tanggungan pegawai PT. ABC yang akan mencapai batas usia 20 (dua puluh) tahun dalam kurun waktu 90 hari ke depan sebagai bahan persiapan penyesuaian tunjangan keluarga:',
+      },
       columns: [
         {
           header: 'No',
@@ -874,19 +872,15 @@ export class ReportingService {
   private buildRecapPdfBuffer(
     recap: Awaited<ReturnType<ReportingService['getPayrollRecap']>>,
   ): Promise<Buffer> {
-    const berhakIstriCount = recap.data.filter((row) => row.status_tunj_istri === 'Ya').length;
-    const totalAnakBerhak = recap.data.reduce((sum, row) => sum + row.anak_berhak, 0);
-    const totalAnakCadangan = recap.data.reduce((sum, row) => sum + row.anak_cadangan_count, 0);
-
     return renderStructuredTablePdf({
       title: 'Rekap Kelayakan Tunjangan Keluarga PT. ABC',
-      subtitle: `Periode Penggajian: ${recap.periode}   ·   Dicetak: ${formatIndonesianDateTimeWib(recap.generated_at)}`,
-      cards: [
-        { label: 'Total Pegawai', value: String(recap.data.length), accentColor: '#1E293B' },
-        { label: 'Berhak Tunj. Istri', value: String(berhakIstriCount), accentColor: '#16A34A' },
-        { label: 'Total Anak Berhak', value: String(totalAnakBerhak), accentColor: '#2563EB' },
-        { label: 'Total Anak Cadangan', value: String(totalAnakCadangan), accentColor: '#D97706' },
-      ],
+      subtitle: `Periode Penggajian: ${recap.periode}   ·   Total Pegawai: ${recap.data.length}   ·   Dicetak: ${formatIndonesianDateTimeWib(recap.generated_at)}`,
+      letter: {
+        nomorSurat: buildOfficialLetterNumber('REKAP', new Date()),
+        perihal: `Laporan Rekap Kelayakan Tunjangan Keluarga (Periode ${recap.periode})`,
+        kepada: ['Pimpinan & Divisi Keuangan / Penggajian', 'PT. ABC', 'Di Tempat'],
+        pembuka: `Dengan hormat, bersama surat ini kami sampaikan rekapitulasi resmi status kelayakan tunjangan istri dan tunjangan anak pegawai PT. ABC untuk periode ${recap.periode} berdasarkan data keluarga yang telah diverifikasi:`,
+      },
       columns: [
         {
           header: 'No',

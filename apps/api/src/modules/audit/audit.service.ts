@@ -4,6 +4,7 @@ import ExcelJS from 'exceljs';
 import { PrismaService } from '../../prisma/prisma.service';
 import { applyXlsxPresentation, toUtf8CsvBuffer } from '../reporting/excel-report.helper';
 import {
+  buildOfficialLetterNumber,
   formatIndonesianDate,
   formatIndonesianDateTimeWib,
   renderStructuredTablePdf,
@@ -168,12 +169,6 @@ export class AuditService {
     }
 
     if (format === 'pdf') {
-      const autoPromosiCount = rows.filter((r) => r.jenisPeristiwa === 'AUTO_PROMOSI').length;
-      const cutoffCount = rows.filter((r) => r.jenisPeristiwa === 'AUTO_CUTOFF_20').length;
-      const verifikasiCount = rows.filter((r) =>
-        r.jenisPeristiwa === 'VERIFIKASI' || r.jenisPeristiwa === 'VERIFIKASI_AWAL',
-      ).length;
-
       const dateFilterLabel =
         params.startDate || params.endDate
           ? `${params.startDate ?? 'Awal'} s.d. ${params.endDate ?? 'Sekarang'}`
@@ -181,13 +176,13 @@ export class AuditService {
 
       const pdfBuffer = await renderStructuredTablePdf({
         title: 'Audit Trail Perubahan Keluarga (Append-Only)',
-        subtitle: `Rentang Tanggal: ${dateFilterLabel}   ·   Dicetak: ${formatIndonesianDateTimeWib(new Date())}`,
-        cards: [
-          { label: 'Total Catatan', value: String(rows.length), accentColor: '#1E293B' },
-          { label: 'Verifikasi HRD', value: String(verifikasiCount), accentColor: '#16A34A' },
-          { label: 'Promosi Prioritas', value: String(autoPromosiCount), accentColor: '#2563EB' },
-          { label: 'Batas Usia > 20 Th', value: String(cutoffCount), accentColor: '#DC2626' },
-        ],
+        subtitle: `Rentang Tanggal: ${dateFilterLabel}   ·   Total Catatan: ${rows.length}   ·   Dicetak: ${formatIndonesianDateTimeWib(new Date())}`,
+        letter: {
+          nomorSurat: buildOfficialLetterNumber('AUD', new Date()),
+          perihal: 'Laporan Resmi Audit Trail Perubahan Data Keluarga Pegawai',
+          kepada: ['Pimpinan & Tim Audit Internal', 'PT. ABC', 'Di Tempat'],
+          pembuka: `Dengan hormat, bersama surat ini kami sampaikan catatan resmi perubahan data dan status kelayakan tunjangan keluarga pegawai PT. ABC (append-only audit trail) untuk rentang ${dateFilterLabel}:`,
+        },
         columns: [
           {
             header: 'No',

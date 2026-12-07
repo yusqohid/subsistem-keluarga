@@ -1,11 +1,5 @@
 import PDFDocument from 'pdfkit';
 
-export interface PdfSummaryCard {
-  label: string;
-  value: string;
-  accentColor?: string;
-}
-
 export interface PdfTableColumn<T> {
   header: string;
   width: number;
@@ -27,8 +21,42 @@ export interface PdfCellContent {
   color?: string;
 }
 
+export interface PdfLetterMeta {
+  nomorSurat: string;
+  lampiran?: string;
+  perihal: string;
+  kepada: string[];
+  pembuka: string;
+  penutup?: string;
+  penandatanganJabatan?: string;
+  penandatanganNama?: string;
+  kota?: string;
+  tanggalSurat?: Date | string;
+}
+
 const PAGE_MARGIN = 36;
 const FOOTER_HEIGHT = 28;
+const ROMAN_MONTHS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+
+export function buildOfficialLetterNumber(code: string, date: Date = new Date()): string {
+  const wib = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+  const romanMonth = ROMAN_MONTHS[wib.getUTCMonth()] ?? 'XII';
+  const year = wib.getUTCFullYear();
+  return `001/HC-${code}/${romanMonth}/${year}`;
+}
+
+export function formatIndonesianLongDate(isoOrDate: string | Date): string {
+  const date = isoOrDate instanceof Date ? isoOrDate : new Date(isoOrDate);
+  if (Number.isNaN(date.getTime())) {
+    return String(isoOrDate);
+  }
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'Asia/Jakarta',
+  }).format(date);
+}
 
 export function formatIndonesianDate(isoOrDate: string | Date): string {
   const date = isoOrDate instanceof Date ? isoOrDate : new Date(isoOrDate);
@@ -65,7 +93,7 @@ export function formatIndonesianDateTimeWib(isoOrDate: string | Date): string {
 export async function renderStructuredTablePdf<T>(options: {
   title: string;
   subtitle: string;
-  cards: PdfSummaryCard[];
+  letter?: PdfLetterMeta;
   columns: PdfTableColumn<T>[];
   rows: T[];
   emptyMessage: string;
@@ -84,26 +112,42 @@ export async function renderStructuredTablePdf<T>(options: {
 
     const contentWidth = doc.page.width - PAGE_MARGIN * 2;
     const maxY = doc.page.height - PAGE_MARGIN - FOOTER_HEIGHT;
+    const letter = options.letter;
+    const tanggalSurat = formatIndonesianLongDate(letter?.tanggalSurat ?? new Date());
+    const kota = letter?.kota ?? 'Jakarta';
 
-    let y = drawHeader(doc, {
-      title: options.title,
-      subtitle: options.subtitle,
-      contentWidth,
-    });
+    let y = drawLetterhead(doc, contentWidth);
 
-    y = drawSummaryCards(doc, options.cards, y, contentWidth);
+    if (letter) {
+      y = drawLetterHeadBlock(doc, {
+        letter,
+        kota,
+        tanggalSurat,
+        subtitle: options.subtitle,
+        startY: y,
+        contentWidth,
+      });
+    } else {
+      y = drawSimpleReportHeader(doc, {
+        title: options.title,
+        subtitle: options.subtitle,
+        startY: y,
+        contentWidth,
+      });
+    }
 
     if (options.rows.length === 0) {
       doc
-        .roundedRect(PAGE_MARGIN, y, contentWidth, 42, 4)
+        .roundedRect(PAGE_MARGIN, y, contentWidth, 40, 4)
         .fillAndStroke('#F9FAFB', '#E5E7EB');
       doc
         .font('Helvetica')
-        .fontSize(9.5)
+        .fontSize(9)
         .fillColor('#4B5563')
-        .text(options.emptyMessage, PAGE_MARGIN + 14, y + 15, {
+        .text(options.emptyMessage, PAGE_MARGIN + 14, y + 14, {
           width: contentWidth - 28,
         });
+      y += 48;
     } else {
       y = drawTableHeader(doc, options.columns, y);
 
@@ -113,13 +157,37 @@ export async function renderStructuredTablePdf<T>(options: {
 
         if (y + rowHeight > maxY) {
           doc.addPage();
-          y = PAGE_MARGIN;
+          y = drawContinuationHeader(doc, {
+            nomorSurat: letter?.nomorSurat,
+            title: options.title,
+            contentWidth,
+          });
           y = drawTableHeader(doc, options.columns, y);
         }
 
         drawTableRow(doc, options.columns, cells, y, rowHeight, index % 2 === 1);
         y += rowHeight;
       }
+      y += 12;
+    }
+
+    if (letter) {
+      const signatureHeight = 112;
+      if (y + signatureHeight > maxY) {
+        doc.addPage();
+        y = drawContinuationHeader(doc, {
+          nomorSurat: letter.nomorSurat,
+          title: options.title,
+          contentWidth,
+        });
+      }
+      drawSignatureBlock(doc, {
+        letter,
+        kota,
+        tanggalSurat,
+        startY: y,
+        contentWidth,
+      });
     }
 
     drawFooters(doc, contentWidth);
@@ -127,90 +195,204 @@ export async function renderStructuredTablePdf<T>(options: {
   });
 }
 
-function drawHeader(
-  doc: PDFKit.PDFDocument,
-  params: { title: string; subtitle: string; contentWidth: number },
-): number {
-  let y = PAGE_MARGIN;
+function drawLetterhead(doc: PDFKit.PDFDocument, contentWidth: number): number {
+  const topY = PAGE_MARGIN;
 
-  doc.rect(PAGE_MARGIN, y, params.contentWidth, 3.5).fill('#111827');
-  y += 10;
+  // Emblem perusahaan (logo vektor sederhana)
+  doc.roundedRect(PAGE_MARGIN, topY, 44, 44, 5).fill('#1E293B');
+  doc.rect(PAGE_MARGIN, topY + 37, 44, 4).fill('#D97706');
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(13)
+    .fillColor('#FFFFFF')
+    .text('ABC', PAGE_MARGIN, topY + 14, { width: 44, align: 'center', lineBreak: false });
+
+  const textX = PAGE_MARGIN + 56;
+  const textWidth = contentWidth - 56;
 
   doc
     .font('Helvetica-Bold')
+    .fontSize(15)
+    .fillColor('#111827')
+    .text('PT. ABC', textX, topY + 1, { width: textWidth, lineBreak: false });
+
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(8.5)
+    .fillColor('#1E293B')
+    .text(
+      'DIVISI HUMAN CAPITAL & GENERAL AFFAIRS  ·  SUB-SISTEM INFORMASI KELUARGA',
+      textX,
+      topY + 18,
+      { width: textWidth, lineBreak: false },
+    );
+
+  doc
+    .font('Helvetica')
+    .fontSize(7.5)
+    .fillColor('#4B5563')
+    .text(
+      'Jl. Jend. Sudirman Kav. 52–53, Jakarta Selatan 12190  ·  Telp. (021) 555-0123  ·  Email: hc@ptabc.co.id  ·  www.ptabc.co.id',
+      textX,
+      topY + 31,
+      { width: textWidth, lineBreak: false },
+    );
+
+  // Garis kop surat ganda resmi
+  const ruleY = topY + 50;
+  doc
+    .moveTo(PAGE_MARGIN, ruleY)
+    .lineTo(PAGE_MARGIN + contentWidth, ruleY)
+    .lineWidth(2)
+    .strokeColor('#111827')
+    .stroke();
+
+  doc
+    .moveTo(PAGE_MARGIN, ruleY + 3)
+    .lineTo(PAGE_MARGIN + contentWidth, ruleY + 3)
+    .lineWidth(0.75)
+    .strokeColor('#6B7280')
+    .stroke();
+
+  return ruleY + 11;
+}
+
+function drawLetterHeadBlock(
+  doc: PDFKit.PDFDocument,
+  params: {
+    letter: PdfLetterMeta;
+    kota: string;
+    tanggalSurat: string;
+    subtitle: string;
+    startY: number;
+    contentWidth: number;
+  },
+): number {
+  let y = params.startY;
+  const leftWidth = params.contentWidth * 0.58;
+  const rightX = PAGE_MARGIN + params.contentWidth * 0.62;
+  const rightWidth = params.contentWidth * 0.38;
+
+  // Tanggal surat kanan atas
+  doc
+    .font('Helvetica')
+    .fontSize(8.5)
+    .fillColor('#111827')
+    .text(`${params.kota}, ${params.tanggalSurat}`, rightX, y, {
+      width: rightWidth,
+      align: 'right',
+    });
+
+  // Kolom kiri: Nomor, Lampiran, Perihal
+  const labelWidth = 58;
+  const colonWidth = 10;
+  const valueX = PAGE_MARGIN + labelWidth + colonWidth;
+  const valueWidth = leftWidth - labelWidth - colonWidth;
+
+  const metaRows: Array<{ label: string; value: string; bold?: boolean }> = [
+    { label: 'Nomor', value: params.letter.nomorSurat },
+    { label: 'Lampiran', value: params.letter.lampiran ?? '1 (satu) berkas daftar terlampir' },
+    { label: 'Perihal', value: params.letter.perihal, bold: true },
+  ];
+
+  let leftY = y;
+  for (const row of metaRows) {
+    doc.font('Helvetica').fontSize(8.5).fillColor('#4B5563').text(row.label, PAGE_MARGIN, leftY, {
+      width: labelWidth,
+    });
+    doc.text(':', PAGE_MARGIN + labelWidth, leftY, { width: colonWidth });
+    doc
+      .font(row.bold ? 'Helvetica-Bold' : 'Helvetica')
+      .fontSize(8.5)
+      .fillColor('#111827')
+      .text(row.value, valueX, leftY, { width: valueWidth });
+    leftY += Math.max(13, doc.heightOfString(row.value, { width: valueWidth }) + 2);
+  }
+
+  // Kolom kanan: Kepada Yth.
+  let rightY = y + 15;
+  doc.font('Helvetica').fontSize(8).fillColor('#4B5563').text('Kepada Yth.', rightX, rightY, {
+    width: rightWidth,
+    align: 'right',
+  });
+  rightY += 11;
+  for (const [idx, line] of params.letter.kepada.entries()) {
+    doc
+      .font(idx === 0 ? 'Helvetica-Bold' : 'Helvetica')
+      .fontSize(8.5)
+      .fillColor('#111827')
+      .text(line, rightX, rightY, { width: rightWidth, align: 'right' });
+    rightY += 11;
+  }
+
+  y = Math.max(leftY, rightY) + 6;
+
+  // Paragraf pembuka surat resmi + metadata ringkas
+  doc
+    .font('Helvetica')
+    .fontSize(8.5)
+    .fillColor('#374151')
+    .text(params.letter.pembuka, PAGE_MARGIN, y, {
+      width: params.contentWidth,
+      align: 'left',
+    });
+  y += doc.heightOfString(params.letter.pembuka, { width: params.contentWidth }) + 4;
+
+  doc
+    .font('Helvetica')
     .fontSize(7.5)
     .fillColor('#6B7280')
-    .text('PT. ABC  ·  SUB-SISTEM INFORMASI KELUARGA', PAGE_MARGIN, y, {
+    .text(params.subtitle, PAGE_MARGIN, y, {
       width: params.contentWidth,
     });
-  y += 12;
 
+  return y + 14;
+}
+
+function drawSimpleReportHeader(
+  doc: PDFKit.PDFDocument,
+  params: { title: string; subtitle: string; startY: number; contentWidth: number },
+): number {
+  let y = params.startY;
   doc
     .font('Helvetica-Bold')
-    .fontSize(14.5)
+    .fontSize(13.5)
     .fillColor('#111827')
-    .text(params.title, PAGE_MARGIN, y, {
-      width: params.contentWidth,
-    });
-  y += 19;
+    .text(params.title, PAGE_MARGIN, y, { width: params.contentWidth });
+  y += 18;
 
   doc
     .font('Helvetica')
     .fontSize(8.5)
     .fillColor('#4B5563')
-    .text(params.subtitle, PAGE_MARGIN, y, {
-      width: params.contentWidth,
-    });
-  y += 15;
+    .text(params.subtitle, PAGE_MARGIN, y, { width: params.contentWidth });
+
+  return y + 14;
+}
+
+function drawContinuationHeader(
+  doc: PDFKit.PDFDocument,
+  params: { nomorSurat?: string; title: string; contentWidth: number },
+): number {
+  const y = PAGE_MARGIN;
+  const label = params.nomorSurat
+    ? `PT. ABC  ·  Lampiran Surat Nomor ${params.nomorSurat}  ·  ${params.title}`
+    : `PT. ABC  ·  ${params.title} (Lanjutan)`;
 
   doc
-    .moveTo(PAGE_MARGIN, y)
-    .lineTo(PAGE_MARGIN + params.contentWidth, y)
+    .font('Helvetica-Bold')
+    .fontSize(8)
+    .fillColor('#4B5563')
+    .text(label, PAGE_MARGIN, y, { width: params.contentWidth });
+
+  doc
+    .moveTo(PAGE_MARGIN, y + 12)
+    .lineTo(PAGE_MARGIN + params.contentWidth, y + 12)
     .lineWidth(0.75)
     .strokeColor('#E5E7EB')
     .stroke();
 
-  return y + 10;
-}
-
-function drawSummaryCards(
-  doc: PDFKit.PDFDocument,
-  cards: PdfSummaryCard[],
-  startY: number,
-  contentWidth: number,
-): number {
-  if (cards.length === 0) return startY;
-
-  const gap = 10;
-  const cardWidth = (contentWidth - gap * (cards.length - 1)) / cards.length;
-  const cardHeight = 40;
-
-  cards.forEach((card, idx) => {
-    const x = PAGE_MARGIN + idx * (cardWidth + gap);
-    doc.roundedRect(x, startY, cardWidth, cardHeight, 4).fillAndStroke('#F9FAFB', '#E5E7EB');
-
-    if (card.accentColor) {
-      doc.rect(x, startY, 3, cardHeight).fill(card.accentColor);
-    }
-
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(7)
-      .fillColor('#6B7280')
-      .text(card.label.toUpperCase(), x + 10, startY + 7, {
-        width: cardWidth - 18,
-      });
-
-    doc
-      .font('Helvetica-Bold')
-      .fontSize(12.5)
-      .fillColor('#111827')
-      .text(card.value, x + 10, startY + 18, {
-        width: cardWidth - 18,
-      });
-  });
-
-  return startY + cardHeight + 12;
+  return y + 18;
 }
 
 function drawTableHeader<T>(
@@ -218,7 +400,7 @@ function drawTableHeader<T>(
   columns: PdfTableColumn<T>[],
   y: number,
 ): number {
-  const headerHeight = 26;
+  const headerHeight = 25;
   const totalWidth = columns.reduce((sum, col) => sum + col.width, 0);
 
   doc.rect(PAGE_MARGIN, y, totalWidth, headerHeight).fill('#1E293B');
@@ -229,7 +411,7 @@ function drawTableHeader<T>(
       .font('Helvetica-Bold')
       .fontSize(7.5)
       .fillColor('#FFFFFF')
-      .text(col.header.toUpperCase(), x + 6, y + 9, {
+      .text(col.header.toUpperCase(), x + 6, y + 8.5, {
         width: col.width - 12,
         align: col.align ?? 'left',
         lineBreak: false,
@@ -263,7 +445,8 @@ function measureRowHeight<T>(
 
     if (cell.secondary) {
       doc.font('Helvetica').fontSize(7);
-      cellHeight += (cellHeight > 0 ? 2 : 0) + doc.heightOfString(cell.secondary, { width: innerWidth });
+      cellHeight +=
+        (cellHeight > 0 ? 2 : 0) + doc.heightOfString(cell.secondary, { width: innerWidth });
     }
 
     if (cellHeight > maxContentHeight) {
@@ -349,6 +532,71 @@ function drawTableRow<T>(
   });
 }
 
+function drawSignatureBlock(
+  doc: PDFKit.PDFDocument,
+  params: {
+    letter: PdfLetterMeta;
+    kota: string;
+    tanggalSurat: string;
+    startY: number;
+    contentWidth: number;
+  },
+): void {
+  let y = params.startY;
+  const penutup =
+    params.letter.penutup ??
+    'Demikian laporan resmi ini kami sampaikan untuk dapat dipergunakan sebagaimana mestinya. Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih.';
+
+  doc
+    .font('Helvetica')
+    .fontSize(8.5)
+    .fillColor('#374151')
+    .text(penutup, PAGE_MARGIN, y, { width: params.contentWidth });
+  y += doc.heightOfString(penutup, { width: params.contentWidth }) + 14;
+
+  const sigWidth = 220;
+  const sigX = PAGE_MARGIN + params.contentWidth - sigWidth;
+
+  doc
+    .font('Helvetica')
+    .fontSize(8.5)
+    .fillColor('#111827')
+    .text(`${params.kota}, ${params.tanggalSurat}`, sigX, y, {
+      width: sigWidth,
+      align: 'center',
+    });
+  y += 12;
+
+  doc
+    .font('Helvetica')
+    .fontSize(8.5)
+    .fillColor('#374151')
+    .text(params.letter.penandatanganJabatan ?? 'Kepala Divisi Human Capital PT. ABC,', sigX, y, {
+      width: sigWidth,
+      align: 'center',
+    });
+  y += 32;
+
+  doc
+    .font('Helvetica-Oblique')
+    .fontSize(7)
+    .fillColor('#9CA3AF')
+    .text('[Dokumen diterbitkan secara elektronik]', sigX, y, {
+      width: sigWidth,
+      align: 'center',
+    });
+  y += 14;
+
+  doc
+    .font('Helvetica-Bold')
+    .fontSize(8.5)
+    .fillColor('#111827')
+    .text(params.letter.penandatanganNama ?? 'Divisi Human Capital & General Affairs', sigX, y, {
+      width: sigWidth,
+      align: 'center',
+    });
+}
+
 function drawFooters(doc: PDFKit.PDFDocument, contentWidth: number): void {
   const range = doc.bufferedPageRange();
   const totalPages = range.count;
@@ -369,7 +617,7 @@ function drawFooters(doc: PDFKit.PDFDocument, contentWidth: number): void {
       .fontSize(7.5)
       .fillColor('#6B7280')
       .text(
-        'Dokumen Internal PT. ABC  ·  Dihasilkan otomatis oleh Sub-Sistem Informasi Keluarga',
+        'Dokumen Resmi Internal PT. ABC  ·  Sub-Sistem Informasi Keluarga',
         PAGE_MARGIN,
         footerY,
         { width: contentWidth * 0.7, align: 'left', lineBreak: false },
