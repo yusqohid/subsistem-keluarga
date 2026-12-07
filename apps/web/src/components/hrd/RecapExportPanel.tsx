@@ -37,17 +37,30 @@ function getInitials(name: string): string {
   return name.slice(0, 2).toUpperCase() || 'PG';
 }
 
-export function RecapExportPanel() {
+interface RecapExportPanelProps {
+  initialNip?: string;
+}
+
+export function RecapExportPanel({ initialNip = '' }: RecapExportPanelProps) {
   const { showToast } = useToast();
   const [periode, setPeriode] = useState(getCurrentPeriod);
   const [divisi, setDivisi] = useState('');
-  const [nip, setNip] = useState('');
+  const [nip, setNip] = useState(initialNip);
   const [appliedFilters, setAppliedFilters] = useState({
     periode: getCurrentPeriod(),
     divisi: '',
-    nip: '',
+    nip: initialNip,
   });
   const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setNip(initialNip);
+    setPage(1);
+    setAppliedFilters((prev) => ({
+      ...prev,
+      nip: initialNip,
+    }));
+  }, [initialNip]);
 
   const [rows, setRows] = useState<RecapItem[]>([]);
   const [pagination, setPagination] = useState<PaginationMeta | null>(null);

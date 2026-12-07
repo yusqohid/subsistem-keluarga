@@ -7,6 +7,8 @@ import {
   AlertCircle,
   ArrowUpRight,
   Baby,
+  ChevronDown,
+  ChevronUp,
   Clock,
   FileSpreadsheet,
   HeartHandshake,
@@ -15,7 +17,6 @@ import {
   Play,
   RefreshCw,
   ShieldCheck,
-  UserPlus,
   Users,
 } from 'lucide-react';
 import {
@@ -32,7 +33,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { AnimatedCounter } from '@/components/ui/AnimatedCounter';
 import { useToast } from '@/components/ui/ToastProvider';
 import { ApiError, apiFetch, getCurrentUser } from '@/lib/api';
-import { cn } from '@/lib/utils';
+import { cn, formatDateId } from '@/lib/utils';
 
 type HrdTabId = 'verifikasi' | 'h90' | 'rekap' | 'audit';
 
@@ -48,6 +49,8 @@ function HrdDashboardContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [evaluating, setEvaluating] = useState(false);
+  const [recapNipFilter, setRecapNipFilter] = useState('');
+  const [pendingExpanded, setPendingExpanded] = useState(false);
 
   const tabParam = searchParams.get('tab') as HrdTabId | null;
 
@@ -95,7 +98,12 @@ function HrdDashboardContent() {
   const isPimpinan = role === UserRole.PIMPINAN;
 
   const selectTab = useCallback(
-    (tab: HrdTabId) => {
+    (tab: HrdTabId, nipFilter?: string) => {
+      if (typeof nipFilter === 'string') {
+        setRecapNipFilter(nipFilter);
+      } else if (tab !== 'rekap') {
+        setRecapNipFilter('');
+      }
       setActiveTab(tab);
       router.replace(`/hrd?tab=${tab}`, { scroll: false });
     },
@@ -413,32 +421,112 @@ function HrdDashboardContent() {
           </button>
         </section>
 
-        {dashboard && dashboard.pending_new_employees.length > 0 && (
-          <section className="rounded-xl border border-[#FED7AA] bg-[#FFF7ED] p-4">
-            <div className="flex items-start gap-3">
-              <UserPlus className="mt-0.5 h-5 w-5 shrink-0 text-[#9A3412]" strokeWidth={1.75} aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <h2 className="text-[13.5px] font-semibold text-[#9A3412]">
-                  Pegawai Baru Berstatus Pending (
-                  {dashboard.pending_new_employees_total ?? dashboard.pending_new_employees.length})
-                </h2>
-                <p className="mt-0.5 text-[12px] text-[#9A3412]">
-                  Pegawai berikut memiliki status nikah awal Belum Terdata dan belum melengkapi Kartu Keluarga.
-                </p>
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  {dashboard.pending_new_employees.map((emp) => (
-                    <span
-                      key={emp.idPegawai}
-                      className="rounded-lg border border-[#FDBA74] bg-white px-2.5 py-1 font-mono text-[11.5px] font-medium tabular-nums text-[#9A3412]"
+        {dashboard && dashboard.pending_new_employees.length > 0 && (() => {
+          const totalPending =
+            dashboard.pending_new_employees_total ?? dashboard.pending_new_employees.length;
+          const visiblePending = pendingExpanded
+            ? dashboard.pending_new_employees
+            : dashboard.pending_new_employees.slice(0, 3);
+          const hasMore = dashboard.pending_new_employees.length > 3;
+
+          return (
+            <section
+              aria-label="Daftar Pegawai Baru Berstatus Pending"
+              className="overflow-hidden rounded-xl border border-[#E5E7EB] bg-white"
+            >
+              <div className="flex flex-col gap-2 border-b border-[#E5E7EB] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-[14px] font-semibold text-[#111827]">
+                    Pegawai Baru Belum Lengkap KK
+                  </h2>
+                  <StatusBadge tone="warning" className="tabular-nums">
+                    {totalPending} Pending
+                  </StatusBadge>
+                  <span className="text-[12px] text-[#6B7280]">
+                    Status nikah awal Belum Terdata dan belum mengunggah Kartu Keluarga
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {hasMore && (
+                    <button
+                      type="button"
+                      onClick={() => setPendingExpanded((prev) => !prev)}
+                      className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-[12px] font-medium text-[#374151] hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
                     >
-                      {emp.nip} · {emp.namaPegawai} ({emp.divisi})
-                    </span>
-                  ))}
+                      <span>
+                        {pendingExpanded
+                          ? 'Ringkas'
+                          : `Lihat ${dashboard.pending_new_employees.length} daftar`}
+                      </span>
+                      {pendingExpanded ? (
+                        <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                      )}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => selectTab('rekap', '')}
+                    className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-[12px] font-medium text-[#111827] hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
+                  >
+                    <span>Buka Rekap</span>
+                    <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                  </button>
                 </div>
               </div>
-            </div>
-          </section>
-        )}
+
+              <ul className="divide-y divide-[#F3F4F6]">
+                {visiblePending.map((emp) => {
+                  const initials = emp.namaPegawai
+                    .trim()
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map((p) => p[0])
+                    .join('')
+                    .toUpperCase();
+                  return (
+                    <li
+                      key={emp.idPegawai}
+                      className="flex flex-col gap-2 px-4 py-2.5 transition-colors hover:bg-[#F9FAFB] sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          aria-hidden="true"
+                          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#E5E7EB] bg-[#F3F4F6] text-[11px] font-semibold text-[#111827]"
+                        >
+                          {initials || 'PG'}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="truncate text-[13px] font-medium text-[#111827]">
+                            {emp.namaPegawai}
+                          </p>
+                          <p className="truncate tabular-nums text-[12px] text-[#6B7280]">
+                            NIP {emp.nip} · {emp.divisi} · {emp.jabatan}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3 pl-11 sm:justify-end sm:pl-0">
+                        <span className="tabular-nums text-[12px] text-[#6B7280]">
+                          Masuk {formatDateId(emp.tanggalMasuk)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => selectTab('rekap', emp.nip)}
+                          className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-[#E5E7EB] bg-white px-3 py-1.5 text-[12px] font-medium text-[#111827] hover:bg-[#F3F4F6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
+                        >
+                          <span>Periksa</span>
+                          <ArrowUpRight className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })()}
 
         <div
           role="tablist"
@@ -485,7 +573,9 @@ function HrdDashboardContent() {
             />
           )}
           {role !== null && activeTab === 'h90' && <H90WarningTable />}
-          {role !== null && activeTab === 'rekap' && <RecapExportPanel />}
+          {role !== null && activeTab === 'rekap' && (
+            <RecapExportPanel initialNip={recapNipFilter} />
+          )}
           {role !== null && activeTab === 'audit' && <AuditLogTable />}
         </section>
       </div>
