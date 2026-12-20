@@ -186,7 +186,7 @@ export function SideBySideReview({
       await apiFetch(`/hrd/verifications/${selectedItem.idPengajuan}/approve`, {
         method: 'POST',
       });
-      const msg = `Dokumen ${selectedItem.jenisDokumen} (${selectedItem.pegawai.namaPegawai}) disetujui dan kelayakan telah diperbarui.`;
+      const msg = `Dokumen ${selectedItem.jenisDokumen} (${selectedItem.pegawai.namaPegawai}) disetujui dan data keluarga telah diperbarui.`;
       setFeedback({ type: 'success', message: msg });
       showToast(msg, 'success');
       await fetchQueue();
@@ -553,10 +553,10 @@ export function SideBySideReview({
 
                 <div>
                   <h3 className="text-[11px] font-semibold tracking-wider text-[#4B5563] uppercase">
-                    Data Pasangan ({selectedItem.pegawai.dataPasangan.length})
+                    Data Istri ({selectedItem.pegawai.dataPasangan.length})
                   </h3>
                   {selectedItem.pegawai.dataPasangan.length === 0 ? (
-                    <p className="mt-1 text-[12px] text-[#6B7280]">Tidak ada data pasangan.</p>
+                    <p className="mt-1 text-[12px] text-[#6B7280]">Tidak ada data istri.</p>
                   ) : (
                     <ul className="mt-1.5 space-y-1.5">
                       {selectedItem.pegawai.dataPasangan.map((spouse) => (
@@ -568,8 +568,8 @@ export function SideBySideReview({
                             <span className="font-semibold text-[#111827]">
                               {spouse.namaLengkap} ({spouse.statusHubungan})
                             </span>
-                            <StatusBadge tone={spouse.berhakTunjIstri ? 'success' : 'neutral'}>
-                              {spouse.berhakTunjIstri ? 'Berhak Tunj. Istri' : 'Tidak Berhak'}
+                            <StatusBadge tone={getVerificationTone(spouse.statusVerifikasi)}>
+                              {spouse.statusVerifikasi}
                             </StatusBadge>
                           </div>
                           <p className="mt-1 text-[#4B5563]">
@@ -599,20 +599,8 @@ export function SideBySideReview({
                             <span className="font-semibold text-[#111827]">
                               Anak ke-{child.anakKe}: {child.namaLengkap} ({child.statusAnak})
                             </span>
-                            <StatusBadge
-                              tone={
-                                child.berhakTunjAnak
-                                  ? 'success'
-                                  : child.urutanPrioritas && child.urutanPrioritas >= 3
-                                    ? 'info'
-                                    : 'warning'
-                              }
-                            >
-                              {child.berhakTunjAnak
-                                ? `Berhak (Prioritas ${child.urutanPrioritas ?? '-'})`
-                                : child.urutanPrioritas && child.urutanPrioritas >= 3
-                                  ? `Cadangan (Urutan ${child.urutanPrioritas})`
-                                  : 'Tidak Berhak'}
+                            <StatusBadge tone={getVerificationTone(child.statusVerifikasi)}>
+                              {child.statusVerifikasi}
                             </StatusBadge>
                           </div>
                           <p className="mt-1 tabular-nums text-[#4B5563]">

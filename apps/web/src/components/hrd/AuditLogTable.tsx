@@ -6,13 +6,11 @@ import { AlertCircle, Download, History, RefreshCw, Search } from 'lucide-react'
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { API_BASE_URL, ApiError, apiFetch } from '@/lib/api';
 import {
-  formatDateId,
+  formatDateId, formatStatusLabel, getStatusTone,
   formatDateTimeWib,
   formatPeristiwaLabel,
   formatTipeEntitasLabel,
-  formatTunjanganStatusLabel,
   getPeristiwaTone,
-  getTunjanganStatusTone,
 } from '@/lib/utils';
 import { AuditLogItem, AuditLogResponse, PaginationMeta } from './types';
 
@@ -330,7 +328,7 @@ export function AuditLogTable() {
             Belum Ada Log Audit Sesuai Filter
           </h3>
           <p className="mt-1 text-[13px] text-[#6B7280]">
-            Catatan perubahan kelayakan tercatat otomatis saat HRD menyetujui dokumen atau Cron Job evaluasi bulanan berjalan.
+            Catatan perubahan data keluarga tercatat otomatis saat HRD menyetujui dokumen atau peristiwa keluarga diterapkan.
           </p>
         </div>
       ) : (
@@ -376,13 +374,13 @@ export function AuditLogTable() {
                     <td className="whitespace-nowrap px-3 py-3.5 align-top text-[12px]">
                       <div className="inline-flex flex-wrap items-center gap-1.5">
                         <StatusBadge tone="neutral">
-                          {formatTunjanganStatusLabel(log.tunjanganSebelum)}
+                          {formatStatusLabel(log.statusSebelum)}
                         </StatusBadge>
                         <span className="text-[11px] font-medium text-[#6B7280]" aria-label="menjadi">
                           {' → '}
                         </span>
-                        <StatusBadge tone={getTunjanganStatusTone(log.tunjanganSesudah)}>
-                          {formatTunjanganStatusLabel(log.tunjanganSesudah)}
+                        <StatusBadge tone={getStatusTone(log.statusSesudah)}>
+                          {formatStatusLabel(log.statusSesudah)}
                         </StatusBadge>
                       </div>
                     </td>

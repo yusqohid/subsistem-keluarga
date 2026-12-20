@@ -61,7 +61,6 @@ model PegawaiRef {
   dokumenPendukung    DokumenPendukung[]
   pengajuanVerifikasi PengajuanVerifikasi[]
   riwayatPerubahan    RiwayatPerubahanKeluarga[]
-  rekapSnapshots      RekapKelayakanSnapshot[]
   userAuth            UserAuth?
 
   @@map("pegawai_ref")
@@ -71,7 +70,6 @@ model KartuKeluarga {
   idKk               Int      @id @default(autoincrement()) @map("id_kk")
   idPegawai          Int      @map("id_pegawai")
   noKk               String   @map("no_kk") @db.Char(16)
-  namaKepalaKeluarga String   @map("nama_kepala_keluarga") @db.VarChar(100)
   alamatKk           String   @map("alamat_kk") @db.VarChar(180)
   kelurahanKecamatan String   @map("kelurahan_kecamatan") @db.VarChar(100)
   kotaProvinsi       String   @map("kota_provinsi") @db.VarChar(100)
@@ -102,7 +100,6 @@ model DataPasangan {
   statusPerkawinan   String           @map("status_perkawinan") @db.VarChar(20)
   tanggalBerakhir    DateTime?        @map("tanggal_berakhir") @db.Date
   statusHidup        StatusHidup      @default(Hidup) @map("status_hidup")
-  berhakTunjIstri    Boolean          @default(false) @map("berhak_tunj_istri")
   statusVerifikasi   String           @default("Draft") @map("status_verifikasi") @db.VarChar(20)
 
   pegawai       PegawaiRef    @relation(fields: [idPegawai], references: [idPegawai], onDelete: Restrict)
@@ -128,8 +125,6 @@ model DataAnak {
   statusPernikahan String        @default("Belum Menikah") @map("status_pernikahan") @db.VarChar(20)
   statusPendidikan String?       @map("status_pendidikan") @db.VarChar(40)
   statusHidup      StatusHidup   @default(Hidup) @map("status_hidup")
-  berhakTunjAnak   Boolean       @default(false) @map("berhak_tunj_anak")
-  urutanPrioritas  Int?          @map("urutan_prioritas") @db.SmallInt
   statusVerifikasi String        @default("Draft") @map("status_verifikasi") @db.VarChar(20)
 
   pegawai       PegawaiRef    @relation(fields: [idPegawai], references: [idPegawai], onDelete: Restrict)
@@ -195,8 +190,8 @@ model RiwayatPerubahanKeluarga {
   idEntitasTerkait Int      @map("id_entitas_terkait")
   jenisPeristiwa   String   @map("jenis_peristiwa") @db.VarChar(40)
   tanggalEfektif   DateTime @map("tanggal_efektif") @db.Date
-  tunjanganSebelum String   @map("tunjangan_sebelum") @db.VarChar(40)
-  tunjanganSesudah String   @map("tunjangan_sesudah") @db.VarChar(40)
+  statusSebelum    String   @map("status_sebelum") @db.VarChar(40)
+  statusSesudah    String   @map("status_sesudah") @db.VarChar(40)
   keterangan       String?
   waktuCatat       DateTime @default(now()) @map("waktu_catat") @db.Timestamptz()
 
@@ -204,31 +199,6 @@ model RiwayatPerubahanKeluarga {
 
   @@index([idPegawai, waktuCatat(sort: Desc)], map: "idx_riwayat_pegawai_waktu")
   @@map("riwayat_perubahan_keluarga")
-}
-
-model RekapKelayakanSnapshot {
-  idSnapshot            Int      @id @default(autoincrement()) @map("id_snapshot")
-  periode               String   @db.VarChar(7)
-  idPegawai             Int      @map("id_pegawai")
-  nip                   String   @db.VarChar(20)
-  namaPegawai           String   @map("nama_pegawai") @db.VarChar(100)
-  jenisKelamin          Gender   @map("jenis_kelamin")
-  divisi                String   @db.VarChar(50)
-  statusTunjIstri       String   @map("status_tunj_istri") @db.VarChar(20)
-  berhakTunjIstri       Boolean? @map("berhak_tunj_istri")
-  anakTotal             Int      @map("anak_total")
-  anakBerhak            Int      @map("anak_berhak")
-  daftarAnakBerhak      Json     @map("daftar_anak_berhak")
-  anakCadanganCount     Int      @map("anak_cadangan_count")
-  golonganDarahKeluarga Json     @map("golongan_darah_keluarga")
-  catatanKelayakan      String   @map("catatan_kelayakan") @db.VarChar(120)
-  generatedAt           DateTime @default(now()) @map("generated_at") @db.Timestamptz()
-
-  pegawai PegawaiRef @relation(fields: [idPegawai], references: [idPegawai], onDelete: Restrict)
-
-  @@unique([periode, idPegawai], map: "uq_snapshot_periode_pegawai")
-  @@index([periode, divisi, nip], map: "idx_snapshot_periode_filter")
-  @@map("rekap_kelayakan_snapshot")
 }
 
 model UserAuth {

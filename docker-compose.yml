@@ -25,6 +25,8 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-changeme_minio_dev_only}
+      # Wajib untuk SSE-S3 (AES256) upload dokumen; ganti dengan kunci 32-byte acak di production.
+      MINIO_KMS_SECRET_KEY: ${MINIO_KMS_SECRET_KEY:-my-minio-key:y2r/Eap3AQvpRhHTidOTnVaWUIkyTd+IbbU52hPRC6w=}
     ports:
       - "9000:9000"
       - "9001:9001"

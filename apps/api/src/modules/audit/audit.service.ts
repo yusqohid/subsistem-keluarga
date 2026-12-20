@@ -15,29 +15,21 @@ const DATE_FILTER_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const PERISTIWA_LABELS: Record<string, string> = {
   VERIFIKASI: 'Verifikasi HRD',
   VERIFIKASI_AWAL: 'Verifikasi Awal',
-  AUTO_PROMOSI: 'Promosi Prioritas',
   LAHIR: 'Kelahiran Anak',
   MENIKAH: 'Pernikahan',
   ANAK_MENIKAH: 'Anak Menikah',
-  AUTO_CUTOFF_20: 'Batas Usia > 20 Th',
   WAFAT: 'Meninggal Dunia',
   CERAI: 'Perceraian',
   CERAI_HIDUP: 'Perceraian',
   KOREKSI_HRD: 'Koreksi HRD',
 };
 
-const TUNJANGAN_LABELS: Record<string, string> = {
-  BERHAK: 'Berhak',
-  BERHAK_ISTRI: 'Berhak (Istri)',
-  BERHAK_P1: 'Berhak · Prioritas 1',
-  BERHAK_ANAK_1: 'Berhak · Prioritas 1',
-  BERHAK_P2: 'Berhak · Prioritas 2',
-  BERHAK_ANAK_2: 'Berhak · Prioritas 2',
-  CADANGAN: 'Cadangan',
-  PENDING: 'Menunggu Verifikasi',
-  MENUNGGU_VERIFIKASI: 'Menunggu Verifikasi',
-  TIDAK_BERHAK: 'Tidak Berhak',
-  GUGUR: 'Gugur',
+const STATUS_LABELS: Record<string, string> = {
+  DRAFT: 'Draft',
+  TERVERIFIKASI: 'Terverifikasi',
+  MENUNGGU: 'Menunggu Verifikasi',
+  DITERAPKAN: 'Diterapkan',
+  PERLU_REVISI: 'Perlu Revisi',
 };
 
 const ENTITAS_LABELS: Record<string, string> = {
@@ -181,7 +173,7 @@ export class AuditService {
           nomorSurat: buildOfficialLetterNumber('AUD', new Date()),
           perihal: 'Laporan Resmi Audit Trail Perubahan Data Keluarga Pegawai',
           kepada: ['Pimpinan & Tim Audit Internal', 'PT. ABC', 'Di Tempat'],
-          pembuka: `Dengan hormat, bersama surat ini kami sampaikan catatan resmi perubahan data dan status kelayakan tunjangan keluarga pegawai PT. ABC (append-only audit trail) untuk rentang ${dateFilterLabel}:`,
+          pembuka: `Dengan hormat, bersama surat ini kami sampaikan catatan resmi perubahan data dan perubahan data keluarga pegawai PT. ABC (append-only audit trail) untuk rentang ${dateFilterLabel}:`,
         },
         columns: [
           {
@@ -230,7 +222,7 @@ export class AuditService {
             header: 'Perubahan Status',
             width: 145,
             render: (row) => ({
-              primary: `${TUNJANGAN_LABELS[row.tunjanganSebelum] ?? row.tunjanganSebelum}  ->  ${TUNJANGAN_LABELS[row.tunjanganSesudah] ?? row.tunjanganSesudah}`,
+              primary: `${STATUS_LABELS[row.statusSebelum] ?? row.statusSebelum}  ->  ${STATUS_LABELS[row.statusSesudah] ?? row.statusSesudah}`,
               color: '#111827',
             }),
           },
@@ -278,8 +270,8 @@ export class AuditService {
         peristiwa: PERISTIWA_LABELS[row.jenisPeristiwa] ?? row.jenisPeristiwa,
         entitas: `${ENTITAS_LABELS[row.tipeEntitas] ?? row.tipeEntitas} (ID ${row.idEntitasTerkait})`,
         tanggal_efektif: formatIndonesianDate(row.tanggalEfektif),
-        status_sebelum: TUNJANGAN_LABELS[row.tunjanganSebelum] ?? row.tunjanganSebelum,
-        status_sesudah: TUNJANGAN_LABELS[row.tunjanganSesudah] ?? row.tunjanganSesudah,
+        status_sebelum: STATUS_LABELS[row.statusSebelum] ?? row.statusSebelum,
+        status_sesudah: STATUS_LABELS[row.statusSesudah] ?? row.statusSesudah,
         keterangan: row.keterangan || '-',
       });
     }

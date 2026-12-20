@@ -1,12 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   Gender,
-  PERIODE_REGEX,
   StatusHidup,
   StatusPerkawinanPasangan,
-  StatusTunjanganIstriLabel,
   StatusVerifikasi,
-  getWibPeriodeString,
   toWibCalendarDate,
 } from '@pt-abc/shared';
 import ExcelJS from 'exceljs';
@@ -16,14 +13,10 @@ import {
   buildOfficialLetterNumber,
   formatIndonesianDate,
   formatIndonesianDateTimeWib,
+  renderFamilyDetailPdf,
   renderStructuredTablePdf,
 } from './pdf-report.helper';
 import { PrismaService } from '../../prisma/prisma.service';
-import {
-  evaluateEmployeeEligibility,
-  getTwentiethBirthdayUtc,
-  isWithinH90Window,
-} from '../eligibility/eligibility.pure';
 
 export type ExportFormat = 'xlsx' | 'pdf' | 'csv' | 'json';
 
@@ -33,40 +26,157 @@ export interface ExportResult {
   filename: string;
 }
 
-export interface PayrollRecapChildItem {
-  anak_ke: number;
-  urutan_prioritas: number | null;
-  nik_anak: string;
-  nama: string;
+export interface FamilyKkRow {
+  no_kk: string;
+  nama_kepala_keluarga: string;
+  alamat_kk: string;
+  kelurahan_kecamatan: string;
+  kota_provinsi: string;
+  tanggal_terbit_kk: string;
+  status_verifikasi: string;
 }
 
-export interface PayrollRecapRow {
+export interface FamilySpouseRow {
+  id_pasangan: number;
+  nik_pasangan: string;
+  nama_lengkap: string;
+  jenis_kelamin: string;
+  tempat_tanggal_lahir: string;
+  golongan_darah: string;
+  pekerjaan: string | null;
+  status_hubungan: string;
+  no_buku_nikah: string;
+  tanggal_menikah: string;
+  status_perkawinan: string;
+  tanggal_berakhir: string | null;
+  status_hidup: string;
+  status_verifikasi: string;
+}
+
+export interface FamilyChildRow {
+  anak_ke: number;
+  nik_anak: string;
+  nama_lengkap: string;
+  jenis_kelamin: string;
+  tempat_lahir: string;
+  tanggal_lahir: string;
+  golongan_darah: string;
+  status_anak: string;
+  no_akta_lahir: string;
+  status_pendidikan: string | null;
+  status_pernikahan: string;
+  status_hidup: string;
+  status_verifikasi: string;
+}
+
+export interface FamilyDetailData {
   nip: string;
   nama_pegawai: string;
   jenis_kelamin: string;
   divisi: string;
-  status_tunj_istri: StatusTunjanganIstriLabel | string;
-  berhak_tunj_istri: boolean | null;
-  anak_total: number;
-  anak_berhak: number;
-  daftar_anak_berhak: PayrollRecapChildItem[];
-  anak_cadangan_count: number;
-  golongan_darah_keluarga: string[];
-  catatan_kelayakan: string;
+  jabatan: string;
+  status_kepegawaian: string;
+  tanggal_masuk: string;
+  status_nikah_awal: string;
+  nama_kepala_keluarga: string;
+  kartu_keluarga: FamilyKkRow | null;
+  istri: FamilySpouseRow[];
+  anak: FamilyChildRow[];
 }
 
-export interface PayrollRecapResponse {
+export interface FamilyMasterRow {
+  nip: string;
+  nama_pegawai: string;
+  jenis_kelamin: string;
+  divisi: string;
+  jabatan: string;
+  kartu_keluarga: FamilyKkRow | null;
+  nama_kepala_keluarga: string;
+  istri: FamilySpouseRow | null;
+  anak: FamilyChildRow[];
+}
+
+export interface FamilyListResponse {
   status: 'success';
-  periode: string;
   generated_at: string;
-  source: 'snapshot' | 'realtime_eval';
   pagination: {
     page: number;
     limit: number;
     total_records: number;
     total_pages: number;
   };
-  data: PayrollRecapRow[];
+  data: FamilyMasterRow[];
+}
+
+interface EmployeeWithFamily {
+  nip: string;
+  namaPegawai: string;
+  jenisKelamin: string;
+  divisi: string;
+  jabatan: string;
+  statusKepegawaian: string;
+  tanggalMasuk: Date;
+  statusNikahAwal: string;
+  kartuKeluarga: Array<{
+    noKk: string;
+    alamatKk: string;
+    kelurahanKecamatan: string;
+    kotaProvinsi: string;
+    tanggalTerbitKk: Date;
+    statusAktif: boolean;
+    statusVerifikasi: string;
+  }>;
+  dataPasangan: Array<{
+    idPasangan: number;
+    nikPasangan: string;
+    namaLengkap: string;
+    jenisKelamin: string;
+    tempatTanggalLahir: string;
+    golonganDarah: string;
+    pekerjaan: string | null;
+    statusHubungan: string;
+    noBukuNikah: string;
+    tanggalMenikah: Date;
+    statusPerkawinan: string;
+    tanggalBerakhir: Date | null;
+    statusHidup: string;
+    statusVerifikasi: string;
+  }>;
+  dataAnak: Array<{
+    anakKe: number;
+    nikAnak: string;
+    namaLengkap: string;
+    jenisKelamin: string;
+    tempatLahir: string;
+    tanggalLahir: Date;
+    golonganDarah: string;
+    statusAnak: string;
+    noAktaLahir: string;
+    statusPendidikan: string | null;
+    statusPernikahan: string;
+    statusHidup: string;
+    statusVerifikasi: string;
+  }>;
+}
+
+const FAMILY_INCLUDE = {
+  kartuKeluarga: {
+    where: { statusAktif: true },
+    orderBy: { tanggalTerbitKk: 'desc' as const },
+  },
+  dataPasangan: {
+    where: { statusVerifikasi: StatusVerifikasi.Terverifikasi },
+    orderBy: { tanggalMenikah: 'desc' as const },
+  },
+  dataAnak: {
+    where: { statusVerifikasi: StatusVerifikasi.Terverifikasi },
+    orderBy: { anakKe: 'asc' as const },
+  },
+};
+
+function toIsoDate(value: Date | null | undefined): string | null {
+  if (!value) return null;
+  return value.toISOString().slice(0, 10);
 }
 
 @Injectable()
@@ -84,135 +194,122 @@ export class ReportingService {
     });
   }
 
-  private resolvePeriode(periode: string | undefined, required: boolean): string {
-    if (!periode || periode.trim().length === 0) {
-      if (required) {
-        throw new BadRequestException({
-          message: "Parameter query 'periode' wajib diisi (format YYYY-MM).",
-          details: [{ field: 'periode', issue: 'Wajib diisi dengan format YYYY-MM' }],
-        });
-      }
-      return getWibPeriodeString(new Date());
+  private resolveFormat(format: string | undefined, fallback: ExportFormat = 'pdf'): ExportFormat {
+    const normalized = (format ?? fallback).toLowerCase();
+    if (
+      normalized !== 'xlsx' &&
+      normalized !== 'pdf' &&
+      normalized !== 'csv' &&
+      normalized !== 'json'
+    ) {
+      throw new BadRequestException(
+        "Format ekspor tidak valid. Gunakan 'xlsx', 'pdf', 'csv', atau 'json'.",
+      );
     }
-
-    const trimmed = periode.trim();
-    if (!PERIODE_REGEX.test(trimmed)) {
-      throw new BadRequestException({
-        message: "Format parameter 'periode' tidak valid. Gunakan format YYYY-MM.",
-        details: [{ field: 'periode', issue: 'Harus berformat YYYY-MM (misal 2026-11)' }],
-      });
-    }
-    return trimmed;
+    return normalized;
   }
 
-  private getEvaluationDateForPeriode(periode: string): {
-    evalDate: Date;
-    isHistorical: boolean;
-  } {
-    const currentPeriode = getWibPeriodeString(new Date());
-    if (periode >= currentPeriode) {
-      return {
-        evalDate: toWibCalendarDate(new Date()),
-        isHistorical: false,
-      };
-    }
-
-    const [yearStr, monthStr] = periode.split('-');
-    const year = Number(yearStr);
-    const month = Number(monthStr);
-    // Hari terakhir bulan periode dalam kalender UTC (mis. 2026-10-31)
+  private mapEmployee(emp: EmployeeWithFamily): FamilyDetailData {
+    const kk = emp.kartuKeluarga[0] ?? null;
+    const isMale = emp.jenisKelamin === Gender.L;
     return {
-      evalDate: new Date(Date.UTC(year, month, 0)),
-      isHistorical: true,
+      nip: emp.nip,
+      nama_pegawai: emp.namaPegawai,
+      jenis_kelamin: emp.jenisKelamin,
+      divisi: emp.divisi,
+      jabatan: emp.jabatan,
+      status_kepegawaian: emp.statusKepegawaian,
+      tanggal_masuk: toIsoDate(emp.tanggalMasuk) ?? '',
+      status_nikah_awal: emp.statusNikahAwal,
+      nama_kepala_keluarga: emp.namaPegawai,
+      kartu_keluarga: kk
+        ? {
+            no_kk: kk.noKk,
+            nama_kepala_keluarga: emp.namaPegawai,
+            alamat_kk: kk.alamatKk,
+            kelurahan_kecamatan: kk.kelurahanKecamatan,
+            kota_provinsi: kk.kotaProvinsi,
+            tanggal_terbit_kk: toIsoDate(kk.tanggalTerbitKk) ?? '',
+            status_verifikasi: kk.statusVerifikasi,
+          }
+        : null,
+      istri: isMale
+        ? emp.dataPasangan
+            .filter((p) => p.statusHubungan === 'Istri')
+            .map((p) => ({
+              id_pasangan: p.idPasangan,
+              nik_pasangan: p.nikPasangan,
+              nama_lengkap: p.namaLengkap,
+              jenis_kelamin: p.jenisKelamin,
+              tempat_tanggal_lahir: p.tempatTanggalLahir,
+              golongan_darah: p.golonganDarah,
+              pekerjaan: p.pekerjaan,
+              status_hubungan: p.statusHubungan,
+              no_buku_nikah: p.noBukuNikah,
+              tanggal_menikah: toIsoDate(p.tanggalMenikah) ?? '',
+              status_perkawinan: p.statusPerkawinan,
+              tanggal_berakhir: toIsoDate(p.tanggalBerakhir),
+              status_hidup: p.statusHidup,
+              status_verifikasi: p.statusVerifikasi,
+            }))
+        : [],
+      anak: emp.dataAnak.map((a) => ({
+        anak_ke: a.anakKe,
+        nik_anak: a.nikAnak,
+        nama_lengkap: a.namaLengkap,
+        jenis_kelamin: a.jenisKelamin,
+        tempat_lahir: a.tempatLahir,
+        tanggal_lahir: toIsoDate(a.tanggalLahir) ?? '',
+        golongan_darah: a.golonganDarah,
+        status_anak: a.statusAnak,
+        no_akta_lahir: a.noAktaLahir,
+        status_pendidikan: a.statusPendidikan,
+        status_pernikahan: a.statusPernikahan,
+        status_hidup: a.statusHidup,
+        status_verifikasi: a.statusVerifikasi,
+      })),
     };
   }
 
-  async getPayrollRecap(params: {
-    periode?: string;
-    requirePeriode?: boolean;
-    divisi?: string;
+  private toMasterRow(detail: FamilyDetailData): FamilyMasterRow {
+    const activeWife =
+      detail.istri.find(
+        (s) =>
+          s.status_perkawinan === StatusPerkawinanPasangan.MenikahAktif &&
+          s.status_hidup === StatusHidup.Hidup,
+      ) ?? null;
+    return {
+      nip: detail.nip,
+      nama_pegawai: detail.nama_pegawai,
+      jenis_kelamin: detail.jenis_kelamin,
+      divisi: detail.divisi,
+      jabatan: detail.jabatan,
+      kartu_keluarga: detail.kartu_keluarga,
+      nama_kepala_keluarga: detail.nama_kepala_keluarga,
+      istri: activeWife,
+      anak: detail.anak,
+    };
+  }
+
+  async getFamilyDetail(nip: string): Promise<FamilyDetailData> {
+    const emp = await this.prisma.pegawaiRef.findUnique({
+      where: { nip },
+      include: FAMILY_INCLUDE,
+    });
+    if (!emp) {
+      throw new NotFoundException(`Data pegawai dengan NIP ${nip} tidak ditemukan.`);
+    }
+    return this.mapEmployee(emp as unknown as EmployeeWithFamily);
+  }
+
+  async getFamilyList(params: {
     nip?: string;
+    divisi?: string;
     page?: number;
     limit?: number;
-  }): Promise<PayrollRecapResponse> {
-    const periode = this.resolvePeriode(params.periode, Boolean(params.requirePeriode));
+  }): Promise<FamilyListResponse> {
     const page = Math.max(1, params.page ?? 1);
-    const limit = Math.min(Math.max(1, params.limit ?? 100), 500);
-
-    const { evalDate, isHistorical } = this.getEvaluationDateForPeriode(periode);
-
-    // Jika periode historis memiliki snapshot bulanan tersimpan, gunakan snapshot tersebut (P0-4)
-    const snapshotRepo = (this.prisma as unknown as {
-      rekapKelayakanSnapshot?: {
-        count?: (args: unknown) => Promise<number>;
-        findMany?: (args: unknown) => Promise<
-          Array<{
-            nip: string;
-            namaPegawai: string;
-            jenisKelamin: Gender;
-            divisi: string;
-            statusTunjIstri: string;
-            berhakTunjIstri: boolean | null;
-            anakTotal: number;
-            anakBerhak: number;
-            daftarAnakBerhak: unknown;
-            anakCadanganCount: number;
-            golonganDarahKeluarga: unknown;
-            catatanKelayakan: string;
-            generatedAt: Date;
-          }>
-        >;
-      };
-    }).rekapKelayakanSnapshot;
-
-    if (isHistorical && snapshotRepo?.count && snapshotRepo.findMany) {
-      const snapshotWhere = {
-        periode,
-        ...(params.divisi ? { divisi: params.divisi } : {}),
-        ...(params.nip ? { nip: params.nip } : {}),
-      };
-      const snapshotCount = await snapshotRepo.count({ where: snapshotWhere });
-      if (snapshotCount > 0) {
-        const snapshots = await snapshotRepo.findMany({
-          where: snapshotWhere,
-          orderBy: { nip: 'asc' },
-          skip: (page - 1) * limit,
-          take: limit,
-        });
-
-        return {
-          status: 'success',
-          periode,
-          generated_at: snapshots[0]?.generatedAt?.toISOString() ?? new Date().toISOString(),
-          source: 'snapshot',
-          pagination: {
-            page,
-            limit,
-            total_records: snapshotCount,
-            total_pages: Math.ceil(snapshotCount / limit),
-          },
-          data: snapshots.map((s) => ({
-            nip: s.nip,
-            nama_pegawai: s.namaPegawai,
-            jenis_kelamin: s.jenisKelamin,
-            divisi: s.divisi,
-            status_tunj_istri: s.statusTunjIstri,
-            berhak_tunj_istri: s.berhakTunjIstri,
-            anak_total: s.anakTotal,
-            anak_berhak: s.anakBerhak,
-            daftar_anak_berhak: Array.isArray(s.daftarAnakBerhak)
-              ? (s.daftarAnakBerhak as PayrollRecapChildItem[])
-              : [],
-            anak_cadangan_count: s.anakCadanganCount,
-            golongan_darah_keluarga: Array.isArray(s.golonganDarahKeluarga)
-              ? (s.golonganDarahKeluarga as string[])
-              : [],
-            catatan_kelayakan: s.catatanKelayakan,
-          })),
-        };
-      }
-    }
-
+    const limit = Math.min(Math.max(1, params.limit ?? 25), 500);
     const where = {
       ...(params.divisi ? { divisi: params.divisi } : {}),
       ...(params.nip ? { nip: params.nip } : {}),
@@ -222,294 +319,81 @@ export class ReportingService {
       this.prisma.pegawaiRef.count({ where }),
       this.prisma.pegawaiRef.findMany({
         where,
-        include: {
-          kartuKeluarga: {
-            where: { statusAktif: true, statusVerifikasi: StatusVerifikasi.Terverifikasi },
-          },
-          dataPasangan: true,
-          dataAnak: { orderBy: { anakKe: 'asc' } },
-        },
+        include: FAMILY_INCLUDE,
         orderBy: { nip: 'asc' },
         skip: (page - 1) * limit,
         take: limit,
       }),
     ]);
 
-    const data = employees.map((emp) => {
-      const kks = isHistorical
-        ? emp.kartuKeluarga.filter(
-            (kk) => !kk.tanggalTerbitKk || kk.tanggalTerbitKk.getTime() <= evalDate.getTime(),
-          )
-        : emp.kartuKeluarga;
-
-      const relevantSpouses = emp.dataPasangan
-        .filter((p) => {
-          if (!isHistorical || !p.tanggalMenikah) return true;
-          return p.tanggalMenikah.getTime() <= evalDate.getTime();
-        })
-        .map((p) => {
-          const endedAfterPeriod =
-            isHistorical &&
-            p.tanggalBerakhir !== null &&
-            p.tanggalBerakhir !== undefined &&
-            p.tanggalBerakhir.getTime() > evalDate.getTime();
-
-          return {
-            idPasangan: p.idPasangan,
-            statusHubungan: p.statusHubungan,
-            statusPerkawinan: endedAfterPeriod
-              ? StatusPerkawinanPasangan.MenikahAktif
-              : p.statusPerkawinan,
-            statusHidup: (endedAfterPeriod ? StatusHidup.Hidup : p.statusHidup) as StatusHidup,
-            statusVerifikasi: p.statusVerifikasi,
-            berhakTunjIstri: p.berhakTunjIstri,
-            tanggalMenikah: p.tanggalMenikah,
-            golonganDarah: p.golonganDarah,
-          };
-        });
-
-      const relevantChildren = emp.dataAnak.filter((a) => {
-        if (!isHistorical || !a.tanggalLahir) return true;
-        return a.tanggalLahir.getTime() <= evalDate.getTime();
-      });
-
-      const evaluation = evaluateEmployeeEligibility(
-        {
-          idPegawai: emp.idPegawai,
-          nip: emp.nip,
-          jenisKelamin: emp.jenisKelamin as Gender,
-          statusNikahAwal: emp.statusNikahAwal,
-          hasVerifiedKk: kks.length > 0,
-        },
-        relevantSpouses,
-        relevantChildren.map((a) => ({
-          idAnak: a.idAnak,
-          anakKe: a.anakKe,
-          tanggalLahir: a.tanggalLahir,
-          statusPernikahan: a.statusPernikahan,
-          statusHidup: a.statusHidup as StatusHidup,
-          statusVerifikasi: a.statusVerifikasi,
-          berhakTunjAnak: a.berhakTunjAnak,
-          urutanPrioritas: a.urutanPrioritas,
-        })),
-        evalDate,
-      );
-
-      const childEvalById = new Map(evaluation.children.map((c) => [c.idAnak, c]));
-      const eligibleChildren = relevantChildren
-        .filter((a) => childEvalById.get(a.idAnak)?.berhakTunjAnak)
-        .map((a) => ({
-          anak_ke: a.anakKe,
-          urutan_prioritas: childEvalById.get(a.idAnak)?.urutanPrioritas ?? null,
-          nik_anak: a.nikAnak,
-          nama: a.namaLengkap,
-        }));
-
-      const verifiedChildren = relevantChildren.filter(
-        (a) => a.statusVerifikasi === StatusVerifikasi.Terverifikasi,
-      );
-      const bloodTypes = Array.from(
-        new Set([
-          ...relevantSpouses
-            .filter((p) => p.statusVerifikasi === StatusVerifikasi.Terverifikasi)
-            .map((p) => p.golonganDarah),
-          ...verifiedChildren.map((a) => a.golonganDarah),
-        ]),
-      );
-
-      return {
-        nip: emp.nip,
-        nama_pegawai: emp.namaPegawai,
-        jenis_kelamin: emp.jenisKelamin,
-        divisi: emp.divisi,
-        status_tunj_istri: evaluation.statusTunjIstri,
-        berhak_tunj_istri: evaluation.berhakTunjIstri,
-        anak_total: verifiedChildren.length,
-        anak_berhak: eligibleChildren.length,
-        daftar_anak_berhak: eligibleChildren,
-        anak_cadangan_count: evaluation.children.filter(
-          (c) => !c.berhakTunjAnak && c.urutanPrioritas !== null,
-        ).length,
-        golongan_darah_keluarga: bloodTypes,
-        catatan_kelayakan:
-          evaluation.statusTunjIstri === 'Pending'
-            ? 'Pegawai baru; hubungi Personalia'
-            : 'Terevaluasi',
-      };
-    });
-
     return {
       status: 'success',
-      periode,
       generated_at: new Date().toISOString(),
-      source: 'realtime_eval',
       pagination: {
         page,
         limit,
         total_records: total,
         total_pages: Math.ceil(total / limit),
       },
-      data,
+      data: (employees as unknown as EmployeeWithFamily[]).map((emp) =>
+        this.toMasterRow(this.mapEmployee(emp)),
+      ),
     };
   }
 
-  async getFamilyMaster(params: {
+  private async collectAllFamilyRows(params: {
     nip?: string;
     divisi?: string;
-    include_inactive?: boolean;
-    page?: number;
-    limit?: number;
-  }) {
-    const page = Math.max(1, params.page ?? 1);
-    const limit = Math.min(Math.max(1, params.limit ?? 100), 500);
-    const where = {
-      ...(params.divisi ? { divisi: params.divisi } : {}),
-      ...(params.nip ? { nip: params.nip } : {}),
-    };
-
-    const employees = await this.prisma.pegawaiRef.findMany({
-      where,
-      include: {
-        kartuKeluarga: {
-          where: params.include_inactive
-            ? { statusAktif: true }
-            : { statusAktif: true, statusVerifikasi: StatusVerifikasi.Terverifikasi },
-        },
-        dataPasangan: params.include_inactive
-          ? true
-          : {
-              where: {
-                statusVerifikasi: StatusVerifikasi.Terverifikasi,
-                statusHidup: StatusHidup.Hidup,
-                statusPerkawinan: StatusPerkawinanPasangan.MenikahAktif,
-              },
-            },
-        dataAnak: params.include_inactive
-          ? { orderBy: { anakKe: 'asc' } }
-          : {
-              where: {
-                statusVerifikasi: StatusVerifikasi.Terverifikasi,
-                statusHidup: StatusHidup.Hidup,
-                statusPernikahan: 'Belum Menikah',
-              },
-              orderBy: { anakKe: 'asc' },
-            },
-      },
-      orderBy: { nip: 'asc' },
-      skip: (page - 1) * limit,
-      take: limit,
-    });
-
-    return {
-      status: 'success',
-      data: employees.map((emp) => {
-        const kk = emp.kartuKeluarga[0] ?? null;
-        return {
-          nip: emp.nip,
-          nama_pegawai: emp.namaPegawai,
-          kartu_keluarga: kk
-            ? {
-                no_kk: kk.noKk,
-                nama_kepala_keluarga: kk.namaKepalaKeluarga,
-                alamat_kk: kk.alamatKk,
-                kota_provinsi: kk.kotaProvinsi,
-                tanggal_terbit_kk: kk.tanggalTerbitKk.toISOString().slice(0, 10),
-              }
-            : null,
-          pasangan: emp.dataPasangan.map((p) => ({
-            nik_pasangan: p.nikPasangan,
-            nama_lengkap: p.namaLengkap,
-            status_hubungan: p.statusHubungan,
-            golongan_darah: p.golonganDarah,
-            no_buku_nikah: p.noBukuNikah,
-            status_perkawinan: p.statusPerkawinan,
-            status_hidup: p.statusHidup,
-            berhak_tunj_istri: p.berhakTunjIstri,
-          })),
-          anak: emp.dataAnak.map((a) => ({
-            nik_anak: a.nikAnak,
-            nama_lengkap: a.namaLengkap,
-            anak_ke: a.anakKe,
-            tanggal_lahir: a.tanggalLahir.toISOString().slice(0, 10),
-            golongan_darah: a.golonganDarah,
-            status_anak: a.statusAnak,
-            no_akta_lahir: a.noAktaLahir,
-            status_pernikahan: a.statusPernikahan,
-            status_hidup: a.statusHidup,
-            berhak_tunj_anak: a.berhakTunjAnak,
-            urutan_prioritas: a.urutanPrioritas,
-          })),
-        };
-      }),
-    };
-  }
-
-  async exportReport(params: {
-    format?: string;
-    periode?: string;
-    divisi?: string;
-    nip?: string;
-  }): Promise<ExportResult> {
-    const format = (params.format ?? 'json').toLowerCase();
-    if (format !== 'xlsx' && format !== 'pdf' && format !== 'csv' && format !== 'json') {
-      throw new BadRequestException(
-        "Format ekspor tidak valid. Gunakan 'xlsx', 'pdf', 'csv', atau 'json'.",
-      );
-    }
-
-    const allData: PayrollRecapRow[] = [];
-    let currentPage = 1;
-    let firstPageMeta: PayrollRecapResponse | null = null;
-
-    // P0-4: Tarik seluruh halaman sampai total_records (tidak terpotong di 500 baris)
+  }): Promise<FamilyMasterRow[]> {
+    const allRows: FamilyMasterRow[] = [];
+    let page = 1;
+    const limit = 500;
     while (true) {
-      const pageResult = await this.getPayrollRecap({
-        periode: params.periode,
-        divisi: params.divisi,
-        nip: params.nip,
-        page: currentPage,
-        limit: 500,
-      });
-
-      if (!firstPageMeta) {
-        firstPageMeta = pageResult;
-      }
-
-      allData.push(...pageResult.data);
-
-      if (
-        pageResult.data.length === 0 ||
-        currentPage >= pageResult.pagination.total_pages ||
-        allData.length >= pageResult.pagination.total_records
-      ) {
+      const result = await this.getFamilyList({ ...params, page, limit });
+      allRows.push(...result.data);
+      if (result.data.length === 0 || page >= result.pagination.total_pages) {
         break;
       }
-      currentPage += 1;
+      page += 1;
     }
+    return allRows;
+  }
 
-    const fullRecap: PayrollRecapResponse = {
-      ...(firstPageMeta as PayrollRecapResponse),
-      pagination: {
-        page: 1,
-        limit: allData.length || 1,
-        total_records: firstPageMeta?.pagination.total_records ?? allData.length,
-        total_pages: 1,
-      },
-      data: allData,
-    };
-
-    const baseFilename = `rekap-kelayakan-keluarga-${fullRecap.periode}`;
+  async exportFamilyDetail(params: {
+    nip: string;
+    format?: string;
+  }): Promise<ExportResult> {
+    const format = this.resolveFormat(params.format, 'pdf');
+    const detail = await this.getFamilyDetail(params.nip);
+    const baseFilename = `data-keluarga-${detail.nip}`;
+    const generatedAt = new Date();
 
     if (format === 'json') {
       return {
-        buffer: Buffer.from(JSON.stringify(fullRecap, null, 2), 'utf8'),
+        buffer: Buffer.from(
+          JSON.stringify(
+            { status: 'success', generated_at: generatedAt.toISOString(), data: detail },
+            null,
+            2,
+          ),
+          'utf8',
+        ),
         contentType: 'application/json; charset=utf-8',
         filename: `${baseFilename}.json`,
       };
     }
 
     if (format === 'pdf') {
-      const pdfBuffer = await this.buildRecapPdfBuffer(fullRecap);
+      const pdfBuffer = await renderFamilyDetailPdf({
+        detail,
+        generatedAt,
+        letter: {
+          nomorSurat: buildOfficialLetterNumber('KEL', generatedAt),
+          perihal: `Data Keluarga Pegawai a.n. ${detail.nama_pegawai} (${detail.nip})`,
+          kepada: ['Sub-Sistem Penggajian / Sistem Utama', 'PT. ABC', 'Di Tempat'],
+          pembuka: `Dengan hormat, bersama surat ini kami sampaikan data keluarga pegawai PT. ABC atas nama ${detail.nama_pegawai} (NIP ${detail.nip}) sebagai bahan pengolahan data lintas subsistem:`,
+        },
+      });
       return {
         buffer: pdfBuffer,
         contentType: 'application/pdf',
@@ -517,8 +401,89 @@ export class ReportingService {
       };
     }
 
-    const { workbook, sheet } = this.buildRecapWorkbook(fullRecap.data);
+    if (format === 'xlsx') {
+      const workbook = this.buildFamilyDetailWorkbook(detail, generatedAt);
+      const xlsxRaw = await workbook.xlsx.writeBuffer();
+      return {
+        buffer: Buffer.from(xlsxRaw),
+        contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        filename: `${baseFilename}.xlsx`,
+      };
+    }
+
+    const workbook = this.buildFamilyDetailCsvWorkbook(detail);
+    return {
+      buffer: await toUtf8CsvBuffer(workbook),
+      contentType: 'text/csv; charset=utf-8',
+      filename: `${baseFilename}.csv`,
+    };
+  }
+
+  async exportFamilyMaster(params: {
+    nip?: string;
+    divisi?: string;
+    format?: string;
+  }): Promise<ExportResult> {
+    const format = this.resolveFormat(params.format, 'pdf');
+    const rows = await this.collectAllFamilyRows({ nip: params.nip, divisi: params.divisi });
+    const tanggalCetak = toWibCalendarDate(new Date()).toISOString().slice(0, 10);
+    const baseFilename = `data-keluarga-pegawai-${tanggalCetak}`;
+    const generatedAt = new Date();
+
+    if (format === 'json') {
+      return {
+        buffer: Buffer.from(
+          JSON.stringify(
+            {
+              status: 'success',
+              generated_at: generatedAt.toISOString(),
+              total: rows.length,
+              data: rows,
+            },
+            null,
+            2,
+          ),
+          'utf8',
+        ),
+        contentType: 'application/json; charset=utf-8',
+        filename: `${baseFilename}.json`,
+      };
+    }
+
+    if (format === 'pdf') {
+      const pdfBuffer = await this.buildFamilyMasterPdf(rows, generatedAt);
+      return {
+        buffer: pdfBuffer,
+        contentType: 'application/pdf',
+        filename: `${baseFilename}.pdf`,
+      };
+    }
+
+    const workbook = this.buildFamilyMasterWorkbook(rows, generatedAt);
     if (format === 'csv') {
+      const sheet = workbook.getWorksheet('Data Keluarga Pegawai');
+      if (sheet) {
+        workbook.removeWorksheet(sheet.id);
+        const csvSheet = workbook.addWorksheet('Data Keluarga Pegawai');
+        csvSheet.columns = [
+          { header: 'No', key: 'no', width: 6 },
+          { header: 'NIP', key: 'nip', width: 16 },
+          { header: 'Nama Pegawai', key: 'nama_pegawai', width: 26 },
+          { header: 'Jenis Kelamin', key: 'jenis_kelamin', width: 12 },
+          { header: 'Divisi', key: 'divisi', width: 16 },
+          { header: 'Jabatan', key: 'jabatan', width: 20 },
+          { header: 'No KK', key: 'no_kk', width: 20 },
+          { header: 'Nama Kepala Keluarga', key: 'kepala_keluarga', width: 26 },
+          { header: 'Alamat KK', key: 'alamat_kk', width: 32 },
+          { header: 'Nama Istri', key: 'nama_istri', width: 24 },
+          { header: 'NIK Istri', key: 'nik_istri', width: 20 },
+          { header: 'Jumlah Anak', key: 'jumlah_anak', width: 12 },
+          { header: 'Daftar Anak', key: 'daftar_anak', width: 42 },
+        ];
+        rows.forEach((row, idx) => {
+          csvSheet.addRow(this.toMasterExportRow(row, idx + 1));
+        });
+      }
       return {
         buffer: await toUtf8CsvBuffer(workbook),
         contentType: 'text/csv; charset=utf-8',
@@ -526,11 +491,11 @@ export class ReportingService {
       };
     }
 
-    applyXlsxPresentation(sheet, {
-      title: 'Rekap Kelayakan Tunjangan Keluarga PT. ABC',
-      subtitle: `Periode: ${fullRecap.periode}   |   Dicetak: ${formatIndonesianDateTimeWib(fullRecap.generated_at)}   |   Total Pegawai: ${fullRecap.data.length}`,
-      textKeys: ['nip'],
-      centerKeys: ['jenis_kelamin', 'berhak_tunj_istri', 'anak_total', 'anak_berhak', 'anak_cadangan_count'],
+    applyXlsxPresentation(workbook.getWorksheet('Data Keluarga Pegawai')!, {
+      title: 'Data Lengkap Keluarga Seluruh Pegawai PT. ABC',
+      subtitle: `Dicetak: ${formatIndonesianDateTimeWib(generatedAt)}   |   Total Pegawai: ${rows.length}`,
+      textKeys: ['nip', 'no_kk', 'nik_istri'],
+      centerKeys: ['no', 'jenis_kelamin', 'jumlah_anak'],
     });
     const xlsxRaw = await workbook.xlsx.writeBuffer();
     return {
@@ -540,153 +505,330 @@ export class ReportingService {
     };
   }
 
-  async getH90Warnings(params?: { divisi?: string; nip?: string; evaluationDate?: Date }) {
-    const evalDate = params?.evaluationDate
-      ? toWibCalendarDate(params.evaluationDate)
-      : toWibCalendarDate(new Date());
+  private buildFamilyDetailWorkbook(
+    detail: FamilyDetailData,
+    generatedAt: Date,
+  ): ExcelJS.Workbook {
+    const workbook = new ExcelJS.Workbook();
 
-    const children = await this.prisma.dataAnak.findMany({
-      where: {
-        statusVerifikasi: StatusVerifikasi.Terverifikasi,
-        statusHidup: StatusHidup.Hidup,
-        statusPernikahan: 'Belum Menikah',
-        ...(params?.divisi || params?.nip
-          ? {
-              pegawai: {
-                ...(params.divisi ? { divisi: params.divisi } : {}),
-                ...(params.nip ? { nip: params.nip } : {}),
-              },
-            }
-          : {}),
-      },
-      include: {
-        pegawai: {
-          select: {
-            nip: true,
-            namaPegawai: true,
-            divisi: true,
-          },
-        },
-      },
-      orderBy: [{ tanggalLahir: 'asc' }, { anakKe: 'asc' }],
+    const identitySheet = workbook.addWorksheet('Identitas & KK');
+    identitySheet.columns = [
+      { header: 'Field', key: 'field', width: 30 },
+      { header: 'Nilai', key: 'value', width: 70 },
+    ];
+    const kk = detail.kartu_keluarga;
+    const identityRows: Array<[string, string]> = [
+      ['NIP', detail.nip],
+      ['Nama Pegawai', detail.nama_pegawai],
+      ['Jenis Kelamin', detail.jenis_kelamin === Gender.L ? 'Laki-laki (L)' : 'Perempuan (P)'],
+      ['Divisi', detail.divisi],
+      ['Jabatan', detail.jabatan],
+      ['Status Kepegawaian', detail.status_kepegawaian],
+      ['Tanggal Masuk', detail.tanggal_masuk],
+      ['Status Nikah Awal', detail.status_nikah_awal],
+      ['Nama Kepala Keluarga', detail.nama_kepala_keluarga],
+      ['No. KK', kk?.no_kk ?? '-'],
+      ['Alamat KK', kk?.alamat_kk ?? '-'],
+      ['Kelurahan/Kecamatan', kk?.kelurahan_kecamatan ?? '-'],
+      ['Kota/Provinsi', kk?.kota_provinsi ?? '-'],
+      ['Tanggal Terbit KK', kk?.tanggal_terbit_kk ?? '-'],
+      ['Status Verifikasi KK', kk?.status_verifikasi ?? '-'],
+    ];
+    for (const [field, value] of identityRows) {
+      identitySheet.addRow({ field, value });
+    }
+
+    const memberSheet = workbook.addWorksheet('Anggota Keluarga');
+    memberSheet.columns = [
+      { header: 'Tipe Anggota', key: 'tipe', width: 14 },
+      { header: 'NIK', key: 'nik', width: 20 },
+      { header: 'Nama Lengkap', key: 'nama', width: 26 },
+      { header: 'Jenis Kelamin', key: 'jk', width: 8 },
+      { header: 'Tempat/Tanggal Lahir', key: 'ttl', width: 28 },
+      { header: 'Gol. Darah', key: 'goldar', width: 10 },
+      { header: 'Hubungan/Status Anak', key: 'hubungan', width: 18 },
+      { header: 'No. Dokumen Legal', key: 'dok', width: 26 },
+      { header: 'Status Pernikahan', key: 'nikah', width: 16 },
+      { header: 'Status Hidup', key: 'hidup', width: 12 },
+      { header: 'Status Verifikasi', key: 'verif', width: 16 },
+    ];
+    for (const spouse of detail.istri) {
+      memberSheet.addRow({
+        tipe: 'ISTRI',
+        nik: spouse.nik_pasangan,
+        nama: spouse.nama_lengkap,
+        jk: spouse.jenis_kelamin,
+        ttl: `${spouse.tempat_tanggal_lahir} · ${spouse.golongan_darah}`,
+        goldar: spouse.golongan_darah,
+        hubungan: spouse.status_hubungan,
+        dok: spouse.no_buku_nikah,
+        nikah: spouse.status_perkawinan,
+        hidup: spouse.status_hidup,
+        verif: spouse.status_verifikasi,
+      });
+    }
+    for (const child of detail.anak) {
+      memberSheet.addRow({
+        tipe: `ANAK KE-${child.anak_ke}`,
+        nik: child.nik_anak,
+        nama: child.nama_lengkap,
+        jk: child.jenis_kelamin,
+        ttl: `${child.tempat_lahir}, ${child.tanggal_lahir} · ${child.golongan_darah}`,
+        goldar: child.golongan_darah,
+        hubungan: child.status_anak,
+        dok: child.no_akta_lahir,
+        nikah: child.status_pernikahan,
+        hidup: child.status_hidup,
+        verif: child.status_verifikasi,
+      });
+    }
+    if (detail.istri.length === 0 && detail.anak.length === 0) {
+      memberSheet.addRow({
+        tipe: '-',
+        nik: '-',
+        nama: 'Belum ada data anggota keluarga terverifikasi',
+        jk: '-',
+        ttl: '-',
+        goldar: '-',
+        hubungan: '-',
+        dok: '-',
+        nikah: '-',
+        hidup: '-',
+        verif: '-',
+      });
+    }
+
+    applyXlsxPresentation(identitySheet, {
+      title: `Data Keluarga Pegawai — ${detail.nama_pegawai} (${detail.nip})`,
+      subtitle: `Dicetak: ${formatIndonesianDateTimeWib(generatedAt)}`,
+      textKeys: ['value'],
+    });
+    applyXlsxPresentation(memberSheet, {
+      title: `Anggota Keluarga — ${detail.nama_pegawai} (${detail.nip})`,
+      subtitle: `Dicetak: ${formatIndonesianDateTimeWib(generatedAt)}`,
+      textKeys: ['nik', 'dok'],
+      centerKeys: ['jk', 'goldar', 'hidup', 'verif'],
     });
 
-    const evalUtcMs = Date.UTC(
-      evalDate.getUTCFullYear(),
-      evalDate.getUTCMonth(),
-      evalDate.getUTCDate(),
-    );
-
-    const data = children
-      .filter((child) => isWithinH90Window(child.tanggalLahir, evalDate))
-      .map((child) => {
-        const twentiethBirthday = getTwentiethBirthdayUtc(child.tanggalLahir);
-        const cutoffMs = Date.UTC(
-          twentiethBirthday.getUTCFullYear(),
-          twentiethBirthday.getUTCMonth(),
-          twentiethBirthday.getUTCDate(),
-        );
-        const sisaHari = Math.round((cutoffMs - evalUtcMs) / (1000 * 60 * 60 * 24));
-        return {
-          id_anak: child.idAnak,
-          nip: child.pegawai.nip,
-          nama_pegawai: child.pegawai.namaPegawai,
-          divisi: child.pegawai.divisi,
-          nik_anak: child.nikAnak,
-          nama_anak: child.namaLengkap,
-          anak_ke: child.anakKe,
-          tanggal_lahir: child.tanggalLahir.toISOString().slice(0, 10),
-          tanggal_ulang_tahun_20: twentiethBirthday.toISOString().slice(0, 10),
-          sisa_hari: sisaHari,
-          berhak_tunj_anak: child.berhakTunjAnak,
-          urutan_prioritas: child.urutanPrioritas,
-        };
-      })
-      .sort((a, b) => a.sisa_hari - b.sisa_hari);
-
-    return {
-      status: 'success',
-      generated_at: evalDate.toISOString(),
-      total: data.length,
-      data,
-    };
+    return workbook;
   }
 
-  async exportH90Warnings(params: {
-    format?: string;
-    divisi?: string;
-    nip?: string;
-  }): Promise<ExportResult> {
-    const format = (params.format ?? 'csv').toLowerCase();
-    if (format !== 'xlsx' && format !== 'pdf' && format !== 'csv' && format !== 'json') {
-      throw new BadRequestException(
-        "Format ekspor tidak valid. Gunakan 'xlsx', 'pdf', 'csv', atau 'json'.",
-      );
-    }
-
-    const h90 = await this.getH90Warnings({ divisi: params.divisi, nip: params.nip });
-    const baseFilename = `peringatan-dini-h90-${getWibPeriodeString(new Date())}`;
-
-    if (format === 'json') {
-      return {
-        buffer: Buffer.from(JSON.stringify(h90, null, 2), 'utf8'),
-        contentType: 'application/json; charset=utf-8',
-        filename: `${baseFilename}.json`,
-      };
-    }
-
-    if (format === 'pdf') {
-      const pdfBuffer = await this.buildH90PdfBuffer(h90);
-      return {
-        buffer: pdfBuffer,
-        contentType: 'application/pdf',
-        filename: `${baseFilename}.pdf`,
-      };
-    }
-
+  private buildFamilyDetailCsvWorkbook(detail: FamilyDetailData): ExcelJS.Workbook {
     const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('Peringatan H-90');
+    const sheet = workbook.addWorksheet('Data Keluarga Pegawai');
     sheet.columns = [
       { header: 'NIP', key: 'nip', width: 16 },
       { header: 'Nama Pegawai', key: 'nama_pegawai', width: 24 },
+      { header: 'Jenis Kelamin', key: 'jenis_kelamin', width: 12 },
       { header: 'Divisi', key: 'divisi', width: 16 },
-      { header: 'Nama Anak', key: 'nama_anak', width: 24 },
-      { header: 'Anak Ke', key: 'anak_ke', width: 10 },
-      { header: 'NIK Anak', key: 'nik_anak', width: 20 },
-      { header: 'Tanggal Lahir', key: 'tanggal_lahir', width: 14 },
-      { header: 'Batas 20 Tahun', key: 'tanggal_ulang_tahun_20', width: 14 },
-      { header: 'Sisa Hari', key: 'sisa_hari', width: 12 },
-      { header: 'Status Tunjangan', key: 'status_tunjangan', width: 22 },
+      { header: 'Jabatan', key: 'jabatan', width: 20 },
+      { header: 'No KK', key: 'no_kk', width: 20 },
+      { header: 'Nama Kepala Keluarga', key: 'kepala_keluarga', width: 24 },
+      { header: 'Alamat KK', key: 'alamat_kk', width: 30 },
+      { header: 'Tipe Anggota', key: 'tipe', width: 14 },
+      { header: 'Anak Ke', key: 'anak_ke', width: 8 },
+      { header: 'NIK', key: 'nik', width: 20 },
+      { header: 'Nama Lengkap', key: 'nama', width: 26 },
+      { header: 'Hubungan', key: 'hubungan', width: 16 },
+      { header: 'Tempat/Tanggal Lahir', key: 'ttl', width: 28 },
+      { header: 'Gol. Darah', key: 'goldar', width: 10 },
+      { header: 'No. Dokumen Legal', key: 'dok', width: 24 },
+      { header: 'Status Pernikahan', key: 'nikah', width: 16 },
+      { header: 'Status Hidup', key: 'hidup', width: 12 },
+      { header: 'Status Verifikasi', key: 'verif', width: 16 },
     ];
-    for (const row of h90.data) {
+    const base = {
+      nip: detail.nip,
+      nama_pegawai: detail.nama_pegawai,
+      jenis_kelamin: detail.jenis_kelamin,
+      divisi: detail.divisi,
+      jabatan: detail.jabatan,
+      no_kk: detail.kartu_keluarga?.no_kk ?? '-',
+      kepala_keluarga: detail.nama_kepala_keluarga,
+      alamat_kk: detail.kartu_keluarga?.alamat_kk ?? '-',
+    };
+    detail.istri.forEach((spouse, idx) => {
       sheet.addRow({
-        ...row,
-        status_tunjangan: row.berhak_tunj_anak
-          ? `Berhak · Prioritas ${row.urutan_prioritas ?? '-'}`
-          : 'Cadangan',
+        ...base,
+        tipe: 'ISTRI',
+        anak_ke: idx + 1,
+        nik: spouse.nik_pasangan,
+        nama: spouse.nama_lengkap,
+        hubungan: spouse.status_hubungan,
+        ttl: `${spouse.tempat_tanggal_lahir} · ${spouse.golongan_darah}`,
+        goldar: spouse.golongan_darah,
+        dok: spouse.no_buku_nikah,
+        nikah: spouse.status_perkawinan,
+        hidup: spouse.status_hidup,
+        verif: spouse.status_verifikasi,
+      });
+    });
+    detail.anak.forEach((child) => {
+      sheet.addRow({
+        ...base,
+        tipe: 'ANAK',
+        anak_ke: child.anak_ke,
+        nik: child.nik_anak,
+        nama: child.nama_lengkap,
+        hubungan: child.status_anak,
+        ttl: `${child.tempat_lahir}, ${child.tanggal_lahir} · ${child.golongan_darah}`,
+        goldar: child.golongan_darah,
+        dok: child.no_akta_lahir,
+        nikah: child.status_pernikahan,
+        hidup: child.status_hidup,
+        verif: child.status_verifikasi,
+      });
+    });
+    if (detail.istri.length === 0 && detail.anak.length === 0) {
+      sheet.addRow({
+        ...base,
+        tipe: '-',
+        anak_ke: '-',
+        nik: '-',
+        nama: 'Belum ada data anggota keluarga terverifikasi',
+        hubungan: '-',
+        ttl: '-',
+        goldar: '-',
+        dok: '-',
+        nikah: '-',
+        hidup: '-',
+        verif: '-',
       });
     }
+    return workbook;
+  }
 
-    if (format === 'csv') {
-      return {
-        buffer: await toUtf8CsvBuffer(workbook),
-        contentType: 'text/csv; charset=utf-8',
-        filename: `${baseFilename}.csv`,
-      };
-    }
-
-    applyXlsxPresentation(sheet, {
-      title: 'Laporan Peringatan Dini H-90 Batas Usia 20 Tahun PT. ABC',
-      subtitle: `Tanggal Evaluasi: ${formatIndonesianDateTimeWib(h90.generated_at)}   |   Total Anak: ${h90.total}`,
-      textKeys: ['nip', 'nik_anak'],
-      centerKeys: ['anak_ke', 'tanggal_lahir', 'tanggal_ulang_tahun_20', 'sisa_hari'],
-    });
-    const xlsxRaw = await workbook.xlsx.writeBuffer();
+  private toMasterExportRow(row: FamilyMasterRow, no: number): Record<string, string | number> {
+    const daftarAnak =
+      row.anak.length > 0
+        ? row.anak
+            .map(
+              (c) =>
+                `${c.anak_ke}. ${c.nama_lengkap} (${c.jenis_kelamin}, ${c.tanggal_lahir}, NIK ${c.nik_anak})`,
+            )
+            .join('\n')
+        : '-';
     return {
-      buffer: Buffer.from(xlsxRaw),
-      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      filename: `${baseFilename}.xlsx`,
+      no,
+      nip: row.nip,
+      nama_pegawai: row.nama_pegawai,
+      jenis_kelamin: row.jenis_kelamin,
+      divisi: row.divisi,
+      jabatan: row.jabatan,
+      no_kk: row.kartu_keluarga?.no_kk ?? '-',
+      kepala_keluarga: row.nama_kepala_keluarga,
+      alamat_kk: row.kartu_keluarga?.alamat_kk ?? '-',
+      nama_istri: row.istri?.nama_lengkap ?? '-',
+      nik_istri: row.istri?.nik_pasangan ?? '-',
+      jumlah_anak: row.anak.length,
+      daftar_anak: daftarAnak,
     };
+  }
+
+  private buildFamilyMasterWorkbook(
+    rows: FamilyMasterRow[],
+    _generatedAt: Date,
+  ): ExcelJS.Workbook {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Data Keluarga Pegawai');
+    sheet.columns = [
+      { header: 'No', key: 'no', width: 6 },
+      { header: 'NIP', key: 'nip', width: 16 },
+      { header: 'Nama Pegawai', key: 'nama_pegawai', width: 26 },
+      { header: 'Jenis Kelamin', key: 'jenis_kelamin', width: 12 },
+      { header: 'Divisi', key: 'divisi', width: 16 },
+      { header: 'Jabatan', key: 'jabatan', width: 20 },
+      { header: 'No KK', key: 'no_kk', width: 20 },
+      { header: 'Nama Kepala Keluarga', key: 'kepala_keluarga', width: 26 },
+      { header: 'Alamat KK', key: 'alamat_kk', width: 32 },
+      { header: 'Nama Istri', key: 'nama_istri', width: 24 },
+      { header: 'NIK Istri', key: 'nik_istri', width: 20 },
+      { header: 'Jumlah Anak', key: 'jumlah_anak', width: 12 },
+      { header: 'Daftar Anak', key: 'daftar_anak', width: 42 },
+    ];
+    rows.forEach((row, idx) => {
+      sheet.addRow(this.toMasterExportRow(row, idx + 1));
+    });
+    return workbook;
+  }
+
+  private buildFamilyMasterPdf(
+    rows: FamilyMasterRow[],
+    generatedAt: Date,
+  ): Promise<Buffer> {
+    return renderStructuredTablePdf({
+      title: 'Data Lengkap Keluarga Seluruh Pegawai PT. ABC',
+      subtitle: `Dicetak: ${formatIndonesianDateTimeWib(generatedAt)}   ·   Total Pegawai: ${rows.length}`,
+      letter: {
+        nomorSurat: buildOfficialLetterNumber('KEL', generatedAt),
+        perihal: 'Laporan Data Lengkap Keluarga Pegawai',
+        kepada: ['Sub-Sistem Penggajian / Sistem Utama', 'PT. ABC', 'Di Tempat'],
+        pembuka:
+          'Dengan hormat, bersama surat ini kami sampaikan data lengkap keluarga seluruh pegawai PT. ABC dalam satu daftar resmi (satu baris per pegawai) sebagai bahan pengolahan data lintas subsistem:',
+      },
+      columns: [
+        {
+          header: 'No',
+          width: 24,
+          align: 'center',
+          render: (_row, index) => ({ primary: String(index + 1), color: '#4B5563' }),
+        },
+        {
+          header: 'NIP',
+          width: 62,
+          render: (row) => ({ primary: row.nip, color: '#374151' }),
+        },
+        {
+          header: 'Pegawai',
+          width: 126,
+          render: (row) => ({
+            primary: row.nama_pegawai,
+            secondary: `${row.jenis_kelamin === 'L' ? 'L' : 'P'} · ${row.divisi} · ${row.jabatan}`,
+            bold: true,
+          }),
+        },
+        {
+          header: 'No. KK / Kepala Keluarga',
+          width: 104,
+          render: (row) => ({
+            primary: row.kartu_keluarga?.no_kk ?? '-',
+            secondary: `Kepala: ${row.nama_kepala_keluarga}`,
+          }),
+        },
+        {
+          header: 'Istri',
+          width: 128,
+          render: (row) => ({
+            primary: row.istri?.nama_lengkap ?? '-',
+            secondary: row.istri
+              ? `NIK ${row.istri.nik_pasangan} · ${row.istri.status_perkawinan}`
+              : row.jenis_kelamin === 'P'
+                ? 'Pegawai perempuan (kepala keluarga)'
+                : 'Tidak ada data istri',
+            bold: Boolean(row.istri),
+          }),
+        },
+        {
+          header: 'Anak',
+          width: 210,
+          render: (row) => ({
+            primary: `${row.anak.length} anak`,
+            secondary:
+              row.anak.length > 0
+                ? row.anak
+                    .map(
+                      (c) =>
+                        `${c.anak_ke}. ${c.nama_lengkap} (${c.jenis_kelamin}, ${formatIndonesianDate(c.tanggal_lahir)}, NIK ${c.nik_anak})`,
+                    )
+                    .join('\n')
+                : 'Tidak ada data anak',
+            bold: row.anak.length > 0,
+          }),
+        },
+      ],
+      rows,
+      emptyMessage: 'Tidak ada data pegawai untuk filter yang dipilih.',
+    });
   }
 
   async getIntegrationHealth() {
@@ -730,234 +872,5 @@ export class ReportingService {
         clearTimeout(timer);
       }
     }
-  }
-
-  private buildRecapWorkbook(
-    rows: Awaited<ReturnType<ReportingService['getPayrollRecap']>>['data'],
-  ): { workbook: ExcelJS.Workbook; sheet: ExcelJS.Worksheet } {
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('Rekap Kelayakan');
-
-    sheet.columns = [
-      { header: 'NIP', key: 'nip', width: 16 },
-      { header: 'Nama Pegawai', key: 'nama_pegawai', width: 26 },
-      { header: 'JK', key: 'jenis_kelamin', width: 6 },
-      { header: 'Divisi', key: 'divisi', width: 18 },
-      { header: 'Status Tunj. Istri', key: 'status_tunj_istri', width: 18 },
-      { header: 'Berhak Tunj. Istri', key: 'berhak_tunj_istri', width: 16 },
-      { header: 'Anak Total', key: 'anak_total', width: 12 },
-      { header: 'Anak Berhak', key: 'anak_berhak', width: 12 },
-      { header: 'Daftar Anak Berhak', key: 'daftar_anak_berhak', width: 32 },
-      { header: 'Anak Cadangan', key: 'anak_cadangan_count', width: 14 },
-      { header: 'Gol. Darah Keluarga', key: 'golongan_darah_keluarga', width: 20 },
-      { header: 'Catatan', key: 'catatan_kelayakan', width: 34 },
-    ];
-
-    for (const row of rows) {
-      sheet.addRow({
-        nip: row.nip,
-        nama_pegawai: row.nama_pegawai,
-        jenis_kelamin: row.jenis_kelamin,
-        divisi: row.divisi,
-        status_tunj_istri: row.status_tunj_istri,
-        berhak_tunj_istri:
-          row.berhak_tunj_istri === null ? 'Pending' : row.berhak_tunj_istri ? 'Ya' : 'Tidak',
-        anak_total: row.anak_total,
-        anak_berhak: row.anak_berhak,
-        daftar_anak_berhak:
-          row.daftar_anak_berhak.length > 0
-            ? row.daftar_anak_berhak
-                .map((c) => `P${c.urutan_prioritas ?? c.anak_ke}: ${c.nama}`)
-                .join(', ')
-            : '-',
-        anak_cadangan_count: row.anak_cadangan_count,
-        golongan_darah_keluarga: row.golongan_darah_keluarga.join(', '),
-        catatan_kelayakan: row.catatan_kelayakan,
-      });
-    }
-
-    return { workbook, sheet };
-  }
-
-  private buildH90PdfBuffer(
-    h90: Awaited<ReturnType<ReportingService['getH90Warnings']>>,
-  ): Promise<Buffer> {
-    return renderStructuredTablePdf({
-      title: 'Laporan Peringatan Dini H-90 Batas Usia 20 Tahun',
-      subtitle: `Tanggal Evaluasi: ${formatIndonesianDateTimeWib(h90.generated_at)}   ·   Total Anak: ${h90.total}`,
-      letter: {
-        nomorSurat: buildOfficialLetterNumber('H90', new Date()),
-        perihal: 'Laporan Peringatan Dini H-90 Batas Usia Anak 20 Tahun',
-        kepada: ['Pimpinan & Bagian Penggajian', 'PT. ABC', 'Di Tempat'],
-        pembuka:
-          'Dengan hormat, bersama surat ini kami sampaikan daftar anak tanggungan pegawai PT. ABC yang akan mencapai batas usia 20 (dua puluh) tahun dalam kurun waktu 90 hari ke depan sebagai bahan persiapan penyesuaian tunjangan keluarga:',
-      },
-      columns: [
-        {
-          header: 'No',
-          width: 28,
-          align: 'center',
-          render: (_row, index) => ({ primary: String(index + 1), color: '#4B5563' }),
-        },
-        {
-          header: 'Pegawai',
-          width: 135,
-          render: (row) => ({
-            primary: row.nama_pegawai,
-            secondary: `NIP ${row.nip} · ${row.divisi}`,
-            bold: true,
-          }),
-        },
-        {
-          header: 'Nama Anak',
-          width: 145,
-          render: (row) => ({
-            primary: row.nama_anak,
-            secondary: `Anak ke-${row.anak_ke}`,
-            bold: true,
-          }),
-        },
-        {
-          header: 'NIK Anak',
-          width: 110,
-          render: (row) => ({ primary: row.nik_anak, color: '#374151' }),
-        },
-        {
-          header: 'Tgl Lahir',
-          width: 75,
-          render: (row) => ({ primary: formatIndonesianDate(row.tanggal_lahir), color: '#374151' }),
-        },
-        {
-          header: 'Batas 20 Th',
-          width: 75,
-          render: (row) => ({
-            primary: formatIndonesianDate(row.tanggal_ulang_tahun_20),
-            color: '#374151',
-          }),
-        },
-        {
-          header: 'Sisa Hari',
-          width: 76,
-          align: 'center',
-          render: (row) => ({
-            badge:
-              row.sisa_hari <= 30
-                ? { text: `H-${row.sisa_hari} (${row.sisa_hari}h)`, bgColor: '#FEE2E2', textColor: '#991B1B' }
-                : { text: `H-${row.sisa_hari} (${row.sisa_hari}h)`, bgColor: '#FEF3C7', textColor: '#92400E' },
-          }),
-        },
-        {
-          header: 'Status Tunjangan',
-          width: 125,
-          render: (row) => ({
-            badge: row.berhak_tunj_anak
-              ? {
-                  text: `Berhak · Prioritas ${row.urutan_prioritas ?? '-'}`,
-                  bgColor: '#DCFCE7',
-                  textColor: '#166534',
-                }
-              : {
-                  text: 'Cadangan',
-                  bgColor: '#DBEAFE',
-                  textColor: '#1E40AF',
-                },
-          }),
-        },
-      ],
-      rows: h90.data,
-      emptyMessage: 'Tidak ada anak dalam jendela peringatan H-90 pada tanggal evaluasi ini.',
-    });
-  }
-
-  private buildRecapPdfBuffer(
-    recap: Awaited<ReturnType<ReportingService['getPayrollRecap']>>,
-  ): Promise<Buffer> {
-    return renderStructuredTablePdf({
-      title: 'Rekap Kelayakan Tunjangan Keluarga PT. ABC',
-      subtitle: `Periode Penggajian: ${recap.periode}   ·   Total Pegawai: ${recap.data.length}   ·   Dicetak: ${formatIndonesianDateTimeWib(recap.generated_at)}`,
-      letter: {
-        nomorSurat: buildOfficialLetterNumber('REKAP', new Date()),
-        perihal: `Laporan Rekap Kelayakan Tunjangan Keluarga (Periode ${recap.periode})`,
-        kepada: ['Pimpinan & Divisi Keuangan / Penggajian', 'PT. ABC', 'Di Tempat'],
-        pembuka: `Dengan hormat, bersama surat ini kami sampaikan rekapitulasi resmi status kelayakan tunjangan istri dan tunjangan anak pegawai PT. ABC untuk periode ${recap.periode} berdasarkan data keluarga yang telah diverifikasi:`,
-      },
-      columns: [
-        {
-          header: 'No',
-          width: 28,
-          align: 'center',
-          render: (_row, index) => ({ primary: String(index + 1), color: '#4B5563' }),
-        },
-        {
-          header: 'NIP',
-          width: 78,
-          render: (row) => ({ primary: row.nip, color: '#374151' }),
-        },
-        {
-          header: 'Pegawai & Divisi',
-          width: 145,
-          render: (row) => ({
-            primary: row.nama_pegawai,
-            secondary: `${row.divisi} · ${row.jenis_kelamin === 'L' ? 'Laki-laki' : 'Perempuan'}`,
-            bold: true,
-          }),
-        },
-        {
-          header: 'Tunj. Istri',
-          width: 68,
-          align: 'center',
-          render: (row) => ({
-            badge:
-              row.status_tunj_istri === 'Ya'
-                ? { text: 'Ya', bgColor: '#DCFCE7', textColor: '#166534' }
-                : row.status_tunj_istri === 'Pending'
-                  ? { text: 'Pending', bgColor: '#FEF3C7', textColor: '#92400E' }
-                  : { text: 'Tidak', bgColor: '#F3F4F6', textColor: '#4B5563' },
-          }),
-        },
-        {
-          header: 'Anak Berhak',
-          width: 160,
-          render: (row) => ({
-            primary: `${row.anak_berhak} / ${row.anak_total} Anak Berhak`,
-            secondary:
-              row.daftar_anak_berhak.length > 0
-                ? row.daftar_anak_berhak
-                    .map((c) => `P${c.urutan_prioritas ?? c.anak_ke}: ${c.nama}`)
-                    .join(', ')
-                : undefined,
-            bold: true,
-          }),
-        },
-        {
-          header: 'Cad.',
-          width: 42,
-          align: 'center',
-          render: (row) => ({
-            primary: String(row.anak_cadangan_count),
-            color: row.anak_cadangan_count > 0 ? '#1E40AF' : '#6B7280',
-          }),
-        },
-        {
-          header: 'Gol. Darah',
-          width: 66,
-          align: 'center',
-          render: (row) => ({
-            primary:
-              row.golongan_darah_keluarga.length > 0
-                ? row.golongan_darah_keluarga.join(', ')
-                : '-',
-            color: '#374151',
-          }),
-        },
-        {
-          header: 'Catatan Kelayakan',
-          width: 182,
-          render: (row) => ({ primary: row.catatan_kelayakan, color: '#374151' }),
-        },
-      ],
-      rows: recap.data,
-      emptyMessage: 'Tidak ada data kelayakan keluarga untuk filter yang dipilih.',
-    });
   }
 }

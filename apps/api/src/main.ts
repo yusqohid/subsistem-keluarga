@@ -35,7 +35,7 @@ async function bootstrap(): Promise<void> {
     const config = new DocumentBuilder()
       .setTitle('Sub-Sistem Informasi Keluarga PT. ABC')
       .setDescription(
-        'REST API Server (Modular Monolith) untuk ESS, Verifikasi HRD, Eligibility Engine & Integrasi Lintas Subsistem',
+        'REST API Server (Modular Monolith) untuk ESS, Verifikasi HRD, Penyedia Data Keluarga & Integrasi Lintas Subsistem',
       )
       .setVersion('1.0')
       .addBearerAuth()

@@ -172,7 +172,7 @@ export async function renderStructuredTablePdf<T>(options: {
     }
 
     if (letter) {
-      const signatureHeight = 112;
+      const signatureHeight = 150;
       if (y + signatureHeight > maxY) {
         doc.addPage();
         y = drawContinuationHeader(doc, {
@@ -633,4 +633,359 @@ function drawFooters(doc: PDFKit.PDFDocument, contentWidth: number): void {
         lineBreak: false,
       });
   }
+}
+
+export interface FamilyDetailPdfData {
+  nip: string;
+  nama_pegawai: string;
+  jenis_kelamin: string;
+  divisi: string;
+  jabatan: string;
+  status_kepegawaian: string;
+  tanggal_masuk: string;
+  status_nikah_awal: string;
+  nama_kepala_keluarga: string;
+  kartu_keluarga: {
+    no_kk: string;
+    nama_kepala_keluarga: string;
+    alamat_kk: string;
+    kelurahan_kecamatan: string;
+    kota_provinsi: string;
+    tanggal_terbit_kk: string;
+    status_verifikasi: string;
+  } | null;
+  istri: Array<{
+    nik_pasangan: string;
+    nama_lengkap: string;
+    tempat_tanggal_lahir: string;
+    golongan_darah: string;
+    pekerjaan: string | null;
+    status_hubungan: string;
+    no_buku_nikah: string;
+    tanggal_menikah: string;
+    status_perkawinan: string;
+    tanggal_berakhir: string | null;
+    status_hidup: string;
+    status_verifikasi: string;
+  }>;
+  anak: Array<{
+    anak_ke: number;
+    nik_anak: string;
+    nama_lengkap: string;
+    jenis_kelamin: string;
+    tempat_lahir: string;
+    tanggal_lahir: string;
+    golongan_darah: string;
+    status_anak: string;
+    no_akta_lahir: string;
+    status_pendidikan: string | null;
+    status_pernikahan: string;
+    status_hidup: string;
+    status_verifikasi: string;
+  }>;
+}
+
+export async function renderFamilyDetailPdf(options: {
+  detail: FamilyDetailPdfData;
+  letter: PdfLetterMeta;
+  generatedAt?: Date | string;
+}): Promise<Buffer> {
+  return new Promise<Buffer>((resolve, reject) => {
+    const doc = new PDFDocument({
+      size: 'A4',
+      layout: 'portrait',
+      margin: PAGE_MARGIN,
+      bufferPages: true,
+    });
+    const chunks: Buffer[] = [];
+    doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', (err: Error) => reject(err));
+
+    const contentWidth = doc.page.width - PAGE_MARGIN * 2;
+    const maxY = doc.page.height - PAGE_MARGIN - FOOTER_HEIGHT;
+    const { detail, letter } = options;
+    const tanggalSurat = formatIndonesianLongDate(letter.tanggalSurat ?? new Date());
+    const kota = letter.kota ?? 'Jakarta';
+
+    let y = drawLetterhead(doc, contentWidth);
+    y = drawLetterHeadBlock(doc, {
+      letter,
+      kota,
+      tanggalSurat,
+      subtitle: `Data Keluarga Pegawai · NIP ${detail.nip} · Dicetak ${formatIndonesianDateTimeWib(options.generatedAt ?? new Date())}`,
+      startY: y,
+      contentWidth,
+    });
+
+    const ensureSpace = (height: number) => {
+      if (y + height > maxY) {
+        doc.addPage();
+        y = drawContinuationHeader(doc, {
+          nomorSurat: letter.nomorSurat,
+          title: `Data Keluarga Pegawai — ${detail.nama_pegawai}`,
+          contentWidth,
+        });
+      }
+    };
+
+    const drawSectionTitle = (title: string) => {
+      ensureSpace(26);
+      doc
+        .font('Helvetica-Bold')
+        .fontSize(9.5)
+        .fillColor('#111827')
+        .text(title.toUpperCase(), PAGE_MARGIN, y, { width: contentWidth });
+      y += 13;
+      doc
+        .moveTo(PAGE_MARGIN, y)
+        .lineTo(PAGE_MARGIN + contentWidth, y)
+        .lineWidth(0.75)
+        .strokeColor('#D1D5DB')
+        .stroke();
+      y += 7;
+    };
+
+    const drawKeyValuePairs = (pairs: Array<[string, string]>) => {
+      const halfWidth = contentWidth / 2 - 8;
+      const labelWidth = 78;
+      for (let i = 0; i < pairs.length; i += 2) {
+        const rowPairs = pairs.slice(i, i + 2);
+        let rowHeight = 0;
+        for (const [, value] of rowPairs) {
+          doc.font('Helvetica').fontSize(8);
+          rowHeight = Math.max(rowHeight, doc.heightOfString(value || '-', { width: halfWidth - labelWidth - 8 }));
+        }
+        rowHeight = Math.max(rowHeight, 11) + 5;
+        ensureSpace(rowHeight);
+        rowPairs.forEach(([label, value], idx) => {
+          const x = PAGE_MARGIN + idx * (contentWidth / 2);
+          doc.font('Helvetica').fontSize(7.5).fillColor('#6B7280').text(label, x, y, {
+            width: labelWidth,
+          });
+          doc
+            .font('Helvetica')
+            .fontSize(8)
+            .fillColor('#111827')
+            .text(value || '-', x + labelWidth, y, { width: halfWidth - labelWidth });
+        });
+        y += rowHeight;
+      }
+      y += 2;
+    };
+
+    const drawColumnsTable = <T>(
+      columns: PdfTableColumn<T>[],
+      rows: T[],
+      emptyMessage: string,
+    ) => {
+      if (rows.length === 0) {
+        ensureSpace(30);
+        doc
+          .roundedRect(PAGE_MARGIN, y, contentWidth, 28, 4)
+          .fillAndStroke('#F9FAFB', '#E5E7EB');
+        doc
+          .font('Helvetica')
+          .fontSize(8)
+          .fillColor('#6B7280')
+          .text(emptyMessage, PAGE_MARGIN + 12, y + 9, { width: contentWidth - 24 });
+        y += 36;
+        return;
+      }
+
+      ensureSpace(25 + 30);
+      y = drawTableHeader(doc, columns, y);
+      rows.forEach((row, index) => {
+        const cells = columns.map((col) => col.render(row, index));
+        const rowHeight = measureRowHeight(doc, columns, cells);
+        if (y + rowHeight > maxY) {
+          doc.addPage();
+          y = drawContinuationHeader(doc, {
+            nomorSurat: letter.nomorSurat,
+            title: `Data Keluarga Pegawai — ${detail.nama_pegawai}`,
+            contentWidth,
+          });
+          y = drawTableHeader(doc, columns, y);
+        }
+        drawTableRow(doc, columns, cells, y, rowHeight, index % 2 === 1);
+        y += rowHeight;
+      });
+      y += 10;
+    };
+
+    drawSectionTitle('A. Identitas Pegawai');
+    drawKeyValuePairs([
+      ['NIP', detail.nip],
+      ['Nama Pegawai', detail.nama_pegawai],
+      ['Jenis Kelamin', detail.jenis_kelamin === 'L' ? 'Laki-laki (L)' : 'Perempuan (P)'],
+      ['Kepala Keluarga', detail.nama_kepala_keluarga],
+      ['Divisi', detail.divisi],
+      ['Jabatan', detail.jabatan],
+      ['Status Kepegawaian', detail.status_kepegawaian],
+      ['Tanggal Masuk', formatIndonesianDate(detail.tanggal_masuk)],
+      ['Status Nikah Awal', detail.status_nikah_awal],
+    ]);
+
+    drawSectionTitle('B. Kartu Keluarga');
+    if (!detail.kartu_keluarga) {
+      ensureSpace(24);
+      doc.font('Helvetica').fontSize(8).fillColor('#6B7280').text('Belum ada Kartu Keluarga aktif.', PAGE_MARGIN, y);
+      y += 20;
+    } else {
+      const kk = detail.kartu_keluarga;
+      drawKeyValuePairs([
+        ['No. KK', kk.no_kk],
+        ['Kepala Keluarga', kk.nama_kepala_keluarga],
+        ['Alamat', kk.alamat_kk],
+        ['Kelurahan/Kecamatan', kk.kelurahan_kecamatan],
+        ['Kota/Provinsi', kk.kota_provinsi],
+        ['Tanggal Terbit', formatIndonesianDate(kk.tanggal_terbit_kk)],
+        ['Status Verifikasi', kk.status_verifikasi],
+      ]);
+    }
+
+    drawSectionTitle('C. Data Istri');
+    if (detail.jenis_kelamin !== 'L') {
+      ensureSpace(24);
+      doc
+        .font('Helvetica')
+        .fontSize(8)
+        .fillColor('#374151')
+        .text(
+          `Pegawai perempuan tercatat sebagai kepala keluarga atas nama ${detail.nama_pegawai}. Data pasangan/suami tidak diperlukan pada subsistem ini.`,
+          PAGE_MARGIN,
+          y,
+          { width: contentWidth },
+        );
+      y += doc.heightOfString(
+        `Pegawai perempuan tercatat sebagai kepala keluarga atas nama ${detail.nama_pegawai}. Data pasangan/suami tidak diperlukan pada subsistem ini.`,
+        { width: contentWidth },
+      ) + 10;
+    } else {
+      drawColumnsTable(
+        [
+          {
+            header: 'No',
+            width: 20,
+            align: 'center',
+            render: (_row, idx) => ({ primary: String(idx + 1), color: '#4B5563' }),
+          },
+          {
+            header: 'NIK',
+            width: 78,
+            render: (row) => ({ primary: row.nik_pasangan, color: '#374151' }),
+          },
+          {
+            header: 'Nama Istri',
+            width: 104,
+            render: (row) => ({ primary: row.nama_lengkap, bold: true }),
+          },
+          {
+            header: 'TTL / Gol',
+            width: 102,
+            render: (row) => ({
+              primary: row.tempat_tanggal_lahir,
+              secondary: `Gol. darah ${row.golongan_darah}${row.pekerjaan ? ` · ${row.pekerjaan}` : ''}`,
+            }),
+          },
+          {
+            header: 'No. Buku Nikah',
+            width: 100,
+            render: (row) => ({
+              primary: row.no_buku_nikah,
+              secondary: `Menikah ${formatIndonesianDate(row.tanggal_menikah)}`,
+            }),
+          },
+          {
+            header: 'Status',
+            width: 119,
+            render: (row) => ({
+              primary: row.status_perkawinan,
+              secondary: `${row.status_hidup} · ${row.status_verifikasi}${row.tanggal_berakhir ? ` · Berakhir ${formatIndonesianDate(row.tanggal_berakhir)}` : ''}`,
+            }),
+          },
+        ],
+        detail.istri,
+        'Tidak ada data istri terverifikasi.',
+      );
+    }
+
+    drawSectionTitle('D. Data Anak');
+    drawColumnsTable(
+      [
+        {
+          header: 'No',
+          width: 20,
+          align: 'center',
+          render: (_row, idx) => ({ primary: String(idx + 1), color: '#4B5563' }),
+        },
+        {
+          header: 'Anak Ke',
+          width: 32,
+          align: 'center',
+          render: (row) => ({ primary: String(row.anak_ke), color: '#374151' }),
+        },
+        {
+          header: 'NIK',
+          width: 78,
+          render: (row) => ({ primary: row.nik_anak, color: '#374151' }),
+        },
+        {
+          header: 'Nama Anak',
+          width: 102,
+          render: (row) => ({
+            primary: row.nama_lengkap,
+            secondary: `${row.jenis_kelamin === 'L' ? 'Laki-laki' : 'Perempuan'} · ${row.status_anak}`,
+            bold: true,
+          }),
+        },
+        {
+          header: 'TTL / Gol',
+          width: 100,
+          render: (row) => ({
+            primary: `${row.tempat_lahir}, ${formatIndonesianDate(row.tanggal_lahir)}`,
+            secondary: `Gol. darah ${row.golongan_darah}`,
+          }),
+        },
+        {
+          header: 'No. Akta Lahir',
+          width: 96,
+          render: (row) => ({
+            primary: row.no_akta_lahir,
+            secondary: row.status_pendidikan ? `Pendidikan: ${row.status_pendidikan}` : undefined,
+          }),
+        },
+        {
+          header: 'Status',
+          width: 95,
+          render: (row) => ({
+            primary: row.status_pernikahan,
+            secondary: `${row.status_hidup} · ${row.status_verifikasi}`,
+          }),
+        },
+      ],
+      detail.anak,
+      'Tidak ada data anak terverifikasi.',
+    );
+
+    const signatureHeight = 150;
+    if (y + signatureHeight > maxY) {
+      doc.addPage();
+      y = drawContinuationHeader(doc, {
+        nomorSurat: letter.nomorSurat,
+        title: `Data Keluarga Pegawai — ${detail.nama_pegawai}`,
+        contentWidth,
+      });
+    }
+    drawSignatureBlock(doc, {
+      letter,
+      kota,
+      tanggalSurat,
+      startY: y,
+      contentWidth,
+    });
+
+    drawFooters(doc, contentWidth);
+    doc.end();
+  });
 }

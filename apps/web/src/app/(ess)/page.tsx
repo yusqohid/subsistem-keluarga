@@ -34,14 +34,14 @@ import { useToast } from '@/components/ui/ToastProvider';
 import { ApiError, apiFetch } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
-const TABS = [
-  { id: 'kk', label: '1. Kartu Keluarga', icon: IdCard },
-  { id: 'pasangan', label: '2. Data Pasangan', icon: Heart },
-  { id: 'anak', label: '3. Data Anak', icon: Baby },
-  { id: 'dokumen', label: '4. Dokumen Legal', icon: FileCheck2 },
+const BASE_TABS = [
+  { id: 'kk', label: 'Kartu Keluarga', icon: IdCard },
+  { id: 'pasangan', label: 'Data Istri', icon: Heart },
+  { id: 'anak', label: 'Data Anak', icon: Baby },
+  { id: 'dokumen', label: 'Dokumen Legal', icon: FileCheck2 },
 ] as const;
 
-type TabId = (typeof TABS)[number]['id'];
+type TabId = (typeof BASE_TABS)[number]['id'];
 
 export default function EssPortalPage() {
   const { showToast } = useToast();
@@ -94,38 +94,30 @@ export default function EssPortalPage() {
     return profile.dokumenPendukung.filter((doc) => doc.statusValidasi === 'Revisi');
   }, [profile]);
 
-  const eligibilitySummary = useMemo(() => {
-    if (!profile) {
-      return null;
+  const tabs = useMemo(() => {
+    const visible = BASE_TABS.filter(
+      (tab) => tab.id !== 'pasangan' || profile?.jenisKelamin === 'L',
+    );
+    return visible.map((tab, index) => ({
+      ...tab,
+      label: `${index + 1}. ${tab.label}`,
+    }));
+  }, [profile?.jenisKelamin]);
+
+  useEffect(() => {
+    if (profile?.jenisKelamin === 'P' && activeTab === 'pasangan') {
+      setActiveTab('anak');
     }
-    if (profile.eligibility_summary) {
-      return {
-        overallStatus: profile.eligibility_summary.status_kelayakan,
-        tunjIstriStatus: profile.eligibility_summary.status_tunj_istri,
-        eligibleChildrenCount: profile.eligibility_summary.anak_berhak_count,
-        reserveChildrenCount: profile.eligibility_summary.anak_cadangan_count,
-        totalChildrenCount: profile.eligibility_summary.anak_total_count,
-        totalDocsCount: profile.dokumenPendukung.length,
-        reason: profile.eligibility_summary.reason,
-      };
-    }
-    return {
-      overallStatus: profile.status_kelayakan ?? 'Pending',
-      tunjIstriStatus: { label: 'Pending', tone: 'warning' as const },
-      eligibleChildrenCount: 0,
-      reserveChildrenCount: 0,
-      totalChildrenCount: profile.dataAnak.length,
-      totalDocsCount: profile.dokumenPendukung.length,
-      reason: 'Menunggu sinkronisasi status dari server.',
-    };
-  }, [profile]);
+  }, [profile?.jenisKelamin, activeTab]);
 
   const stepperSteps = useMemo(() => {
     if (!profile) {
       return [];
     }
     const hasKk = Boolean(activeKk);
-    const hasMembers = profile.dataPasangan.length > 0 || profile.dataAnak.length > 0;
+    const isMale = profile.jenisKelamin === 'L';
+    const hasMembers =
+      (isMale && profile.dataPasangan.length > 0) || profile.dataAnak.length > 0;
     const hasDocs = profile.dokumenPendukung.length > 0;
     const allVerified =
       hasKk &&
@@ -138,7 +130,7 @@ export default function EssPortalPage() {
     return [
       { label: 'Data Induk', done: true },
       { label: 'Kartu Keluarga', done: hasKk },
-      { label: 'Pasangan, Anak & Scan', done: hasMembers && hasDocs },
+      { label: isMale ? 'Istri, Anak & Scan' : 'Anak & Scan', done: hasMembers && hasDocs },
       { label: 'Verifikasi HRD', done: allVerified },
     ];
   }, [profile, activeKk, revisionDocs.length]);
@@ -158,7 +150,7 @@ export default function EssPortalPage() {
   }, [revisionDocs]);
 
   const commandItems = useMemo<CommandItem[]>(() => {
-    const tabCommands: CommandItem[] = TABS.map((tab) => ({
+    const tabCommands: CommandItem[] = tabs.map((tab) => ({
       id: `ess-tab-${tab.id}`,
       label: tab.label,
       description: `Buka tab ${tab.label} pada Portal ESS`,
@@ -173,7 +165,7 @@ export default function EssPortalPage() {
       });
     }
     return tabCommands;
-  }, [profile]);
+  }, [profile, tabs]);
 
   async function handleSubmitToHrd() {
     setSubmitFeedback(null);
@@ -358,17 +350,12 @@ export default function EssPortalPage() {
                   })}
                 </div>
 
-                {eligibilitySummary?.overallStatus === 'Pending' && (
-                  <div className="flex flex-col justify-between gap-2.5 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] px-4 py-3 sm:flex-row sm:items-center">
-                    <div className="flex items-start gap-2.5 text-[12.5px] text-[#9A3412]">
-                      <Info className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-                      <p>
-                        <span className="font-semibold">Status Kelayakan: Pending</span> — {eligibilitySummary.reason}
-                      </p>
-                    </div>
-                    <StatusBadge tone="warning" className="self-start sm:self-center">
-                      Pending
-                    </StatusBadge>
+                {profile.kartuKeluarga.length === 0 && (
+                  <div className="flex items-start gap-2.5 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] px-4 py-3 text-[12.5px] text-[#9A3412]">
+                    <Info className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                    <p>
+                      <span className="font-semibold">Kartu Keluarga belum diisi.</span> Lengkapi data KK, anggota keluarga, dan dokumen legal agar dapat diverifikasi HRD.
+                    </p>
                   </div>
                 )}
               </section>
@@ -415,7 +402,7 @@ export default function EssPortalPage() {
                   aria-label="Formulir ESS Bertab"
                   className="grid grid-cols-2 gap-1 border-b border-[#E5E7EB] bg-[#F3F4F6] p-1.5 sm:flex sm:flex-wrap"
                 >
-                  {TABS.map((tab) => {
+                  {tabs.map((tab) => {
                     const Icon = tab.icon;
                     const isActive = activeTab === tab.id;
                     return (
@@ -441,9 +428,13 @@ export default function EssPortalPage() {
 
                 <section key={activeTab} className="animate-panel-in p-4 sm:p-5">
                   {activeTab === 'kk' && (
-                    <KkFormTab activeKk={activeKk} onSuccess={loadProfile} />
+                    <KkFormTab
+                      activeKk={activeKk}
+                      namaPegawai={profile.namaPegawai}
+                      onSuccess={loadProfile}
+                    />
                   )}
-                  {activeTab === 'pasangan' && (
+                  {activeTab === 'pasangan' && profile.jenisKelamin === 'L' && (
                     <SpouseTab
                       spouses={profile.dataPasangan}
                       hasActiveKk={Boolean(activeKk)}
@@ -473,76 +464,59 @@ export default function EssPortalPage() {
             </div>
 
             <aside className="min-w-0 space-y-5 xl:col-span-4">
-              {eligibilitySummary && (
-                <section className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-4">
-                  <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-[14px] font-semibold text-[#111827]">
-                      Status Kelayakan &amp; Kuota
-                    </h2>
-                    <StatusBadge
-                      tone={
-                        eligibilitySummary.overallStatus === 'Berhak'
-                          ? 'success'
-                          : eligibilitySummary.overallStatus === 'Pending'
-                            ? 'warning'
-                            : 'neutral'
-                      }
-                    >
-                      {eligibilitySummary.overallStatus}
-                    </StatusBadge>
+              <section className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-4">
+                <h2 className="text-[14px] font-semibold text-[#111827]">Ringkasan Data Keluarga</h2>
+                <div className="divide-y divide-[#F3F4F6] text-[12.5px]">
+                  <div className="flex items-center justify-between py-2.5">
+                    <span className="text-[#4B5563]">Kepala Keluarga</span>
+                    <span className="font-medium text-[#111827]">{profile.namaPegawai}</span>
                   </div>
-                  <div className="divide-y divide-[#F3F4F6] text-[12.5px]">
-                    <div className="flex items-center justify-between py-2.5">
-                      <span className="text-[#4B5563]">Tunjangan Istri</span>
-                      <StatusBadge tone={eligibilitySummary.tunjIstriStatus.tone}>
-                        {eligibilitySummary.tunjIstriStatus.label}
-                      </StatusBadge>
-                    </div>
-                    <div className="flex items-center justify-between py-2.5">
-                      <span className="text-[#4B5563]">Anak Terdaftar</span>
-                      <span className="font-medium tabular-nums text-[#111827]">
-                        <AnimatedCounter value={eligibilitySummary.totalChildrenCount} /> anak
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between py-2.5">
-                      <span className="text-[#4B5563]">Anak Berhak (Maks. 2)</span>
-                      <span className="font-medium tabular-nums text-[#111827]">
-                        <AnimatedCounter value={eligibilitySummary.eligibleChildrenCount} /> / 2 slot
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between py-2.5">
-                      <span className="text-[#4B5563]">Anak Cadangan</span>
-                      <span className="font-medium tabular-nums text-[#111827]">
-                        <AnimatedCounter value={eligibilitySummary.reserveChildrenCount} /> anak
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between py-2.5">
-                      <span className="text-[#4B5563]">Dokumen Terunggah</span>
-                      <span className="font-medium tabular-nums text-[#111827]">
-                        <AnimatedCounter value={eligibilitySummary.totalDocsCount} /> berkas
-                      </span>
-                    </div>
+                  <div className="flex items-center justify-between py-2.5">
+                    <span className="text-[#4B5563]">Kartu Keluarga</span>
+                    <span className="font-medium text-[#111827]">
+                      {activeKk ? activeKk.statusVerifikasi || 'Draft' : 'Belum diisi'}
+                    </span>
                   </div>
-                </section>
-              )}
+                  {profile.jenisKelamin === 'L' && (
+                    <div className="flex items-center justify-between py-2.5">
+                      <span className="text-[#4B5563]">Data Istri</span>
+                      <span className="font-medium tabular-nums text-[#111827]">
+                        <AnimatedCounter value={profile.dataPasangan.length} /> orang
+                      </span>
+                    </div>
+                  )}
+                  <div className="flex items-center justify-between py-2.5">
+                    <span className="text-[#4B5563]">Data Anak</span>
+                    <span className="font-medium tabular-nums text-[#111827]">
+                      <AnimatedCounter value={profile.dataAnak.length} /> anak
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between py-2.5">
+                    <span className="text-[#4B5563]">Dokumen Terunggah</span>
+                    <span className="font-medium tabular-nums text-[#111827]">
+                      <AnimatedCounter value={profile.dokumenPendukung.length} /> berkas
+                    </span>
+                  </div>
+                </div>
+              </section>
 
               <section className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-4">
                 <h2 className="text-[14px] font-semibold text-[#111827]">
-                  Ketentuan Tunjangan Keluarga
+                  Ketentuan Data Keluarga
                 </h2>
-                <div className="space-y-2.5 text-[12px] leading-relaxed text-[#4B5563]">
-                  <div className="rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-3">
-                    <p className="font-semibold text-[#111827]">RB-01 · Tunjangan Istri</p>
-                    <p className="mt-0.5">
-                      Aktif bagi pegawai pria menikah aktif dengan istri hidup dan dokumen terverifikasi HRD.
+                <div className="space-y-2 text-[12px] leading-relaxed text-[#4B5563]">
+                  <p>
+                    Kepala keluarga otomatis tercatat atas nama pegawai dan tidak perlu diisi manual.
+                  </p>
+                  {profile.jenisKelamin === 'L' ? (
+                    <p>
+                      Data istri dan anak yang telah diverifikasi HRD akan diserahkan kepada subsistem terkait melalui dokumen resmi.
                     </p>
-                  </div>
-                  <div className="rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] p-3">
-                    <p className="font-semibold text-[#111827]">RB-02 &amp; RB-03 · Kuota 2 Anak</p>
-                    <p className="mt-0.5">
-                      Anak belum menikah hingga usia 20 tahun berhak tunjangan (maks. 2 anak). Anak ke-3 otomatis berstatus Cadangan dan naik bila slot kosong.
+                  ) : (
+                    <p>
+                      Pegawai perempuan otomatis menjadi kepala keluarga; data pasangan/suami tidak diperlukan pada subsistem ini.
                     </p>
-                  </div>
+                  )}
                 </div>
               </section>
             </aside>

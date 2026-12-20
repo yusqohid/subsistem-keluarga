@@ -1,28 +1,29 @@
 # Sub-Sistem Informasi Keluarga — PT. ABC (Modul HRIS)
 
-Aplikasi HRIS *on-premise* untuk pengelolaan data keluarga pegawai (Kartu Keluarga, Pasangan, Anak), verifikasi dokumen legal berbasis MinIO, evaluasi otomatis kelayakan tunjangan keluarga, peringatan dini batas usia anak **H-90 hari**, audit trail *append-only*, serta integrasi lintas subsistem (Kepegawaian & Penggajian).
+Aplikasi HRIS *on-premise* untuk pengelolaan data keluarga pegawai (Kartu Keluarga, Istri, Anak), verifikasi dokumen legal berbasis MinIO, audit trail *append-only*, serta penyediaan dua dokumen data keluarga resmi untuk integrasi lintas subsistem (Kepegawaian & Penggajian).
 
 Dokumentasi rujukan:
 - [PRD.md](PRD.md) — Spesifikasi kebutuhan produk, aturan bisnis (`RB-01` s.d. `RB-05`), dan 6 *edge cases* (`EC-01` s.d. `EC-06`).
-- [ARCHITECTURE.md](ARCHITECTURE.md) — Arsitektur *Modular Monolith*, skema PostgreSQL 3NF, desain *Eligibility Engine*, dan keamanan UU PDP.
+- [ARCHITECTURE.md](ARCHITECTURE.md) — Arsitektur *Modular Monolith*, skema PostgreSQL 3NF, alur verifikasi data keluarga, dan keamanan UU PDP.
 - [api_contract.md](api_contract.md) — Kontrak REST API lintas subsistem dan *Read-Only SQL Views*.
-- [AGENTS.md](AGENTS.md) — Konvensi pengembangan dan invarian aturan bisnis.
+- [AGENTS.md](AGENTS.md) — Konvensi pengembangan dan batasan ruang lingkup subsistem.
 
 ---
 
 ## Fitur Utama (Tahap 1)
 
 - **Portal ESS Pegawai (`/`)**:
-  - Profil induk kepegawaian (*read-only*) dan ringkasan status kelayakan (`Pending`, `Berhak`, `Tidak Berhak`).
-  - Formulir bertab responsif (*1. Kartu Keluarga*, *2. Data Pasangan*, *3. Data Anak*, *4. Dokumen Legal*) dengan validasi 16 digit NIK/No. KK dan golongan darah.
+  - Profil induk kepegawaian (*read-only*) dan ringkasan data keluarga. Kepala keluarga otomatis menggunakan nama pegawai (tidak dapat diinput berbeda).
+  - Formulir bertab responsif (*1. Kartu Keluarga*, *2. Data Istri* khusus pegawai laki-laki, *3. Data Anak*, *4. Dokumen Legal*) dengan validasi 16 digit NIK/No. KK dan golongan darah.
   - Pelaporan peristiwa perubahan status keluarga (`MENIKAH`, `LAHIR`, `CERAI`, `WAFAT`) beserta `tanggal_efektif` tanpa penghapusan data historis (*no hard delete*).
 - **Portal Verifikasi & Dashboard HRD (`/hrd`)**:
-  - KPI *real-time*, kotak *Early Warning* H-90, dan daftar pegawai baru berstatus `Pending`.
+  - KPI *real-time* data keluarga dan daftar pegawai baru berstatus `Pending`.
   - Tampilan verifikasi *side-by-side* (data input & cek format 16 digit vs. pratinjau dokumen terautentikasi dengan *zoom* dan unduh).
-  - Rekap kelayakan per periode/divisi/NIP dengan ekspor **XLSX, PDF, CSV, dan JSON**, serta ekspor daftar H-90.
-- **Eligibility Engine & Cron Job (`Asia/Jakarta` / WIB)**:
-  - `RB-01` & `EC-04`: Tunjangan istri hanya untuk pegawai pria (`L`) dengan maksimal 1 istri sah `Menikah Aktif`, `Hidup`, dan `Terverifikasi` (dikunci *partial unique index* PostgreSQL).
-  - `RB-02` & `RB-03`: Kuota maksimal 2 anak terverifikasi ($\le 20$ tahun, `Belum Menikah`, `Hidup`) dengan **Auto-Cutoff** di usia $> 20$ tahun (termasuk tanggal lahir 29 Februari) dan **Auto-Promosi** anak *Cadangan* saat slot prioritas kosong.
+  - Dua output dokumen resmi berkop surat: **detail keluarga per pegawai** dan **data lengkap seluruh pegawai (1 baris per pegawai)**, tersedia dalam **PDF (utama), XLSX, CSV, dan JSON**.
+- **Penyedia Data Keluarga (bukan mesin tunjangan)**:
+  - Tidak menghitung nominal, kelayakan, prioritas, auto-promosi, atau batas usia tunjangan. Subsistem lain yang menentukan kelayakan berdasarkan data mentah yang disediakan.
+  - Pegawai perempuan tidak memerlukan data suami dan otomatis menjadi kepala keluarga; pegawai laki-laki dapat memiliki data istri.
+  - Peristiwa keluarga yang disetujui HRD diterapkan terjadwal pada `00:05 WIB`; audit trail mencatat perubahan status sebelum/sesudah.
 - **Audit Trail, Notifikasi & Administrasi (`/admin`)**:
   - `riwayat_perubahan_keluarga` bersifat *append-only* (dijaga di aplikasi dan trigger database `trg_riwayat_append_only`).
   - Panel Admin RBAC 5 peran (`ADMIN`, `HRD`, `PEGAWAI`, `INTEGRATION`, `PIMPINAN`) dengan hashing Argon2id, pencabutan sesi (`token_version`), dan log aktivitas admin.
@@ -38,7 +39,7 @@ Dokumentasi rujukan:
 - **Frontend (`apps/web`)**: Next.js 15 (App Router, TypeScript strict), Tailwind CSS
 - **Backend (`apps/api`)**: NestJS 11 (TypeScript strict), Prisma ORM, `@nestjs/schedule`, Swagger/OpenAPI
 - **Shared (`packages/shared`)**: Enum domain, regex 16 digit, helper kalender WIB
-- **Database & Storage**: PostgreSQL 16 (skema 3NF + *Read-Only Views* `v_rekap_kelayakan_tunjangan` & `v_master_detail_keluarga`), MinIO (S3-compatible)
+- **Database & Storage**: PostgreSQL 16 (skema 3NF + *Read-Only Views* `v_master_detail_keluarga` & `v_data_keluarga_pegawai`), MinIO (S3-compatible)
 - **Reverse Proxy & Ops (`infra/`)**: Nginx, skrip backup harian, dan skrip cleansing migrasi Excel
 
 ```text
@@ -76,6 +77,8 @@ Pastikan variabel berikut terisi dengan minimal **32 karakter** pada `.env` dan 
 - `SERVICE_TOKEN_KEPEGAWAIAN`
 - `SERVICE_TOKEN_PENGGAJIAN`
 
+Upload dokumen memakai **SSE-S3 (`AES256`, fail-closed)** sehingga MinIO wajib memiliki KMS. Untuk development, `docker-compose.yml` menyediakan `MINIO_KMS_SECRET_KEY` statis (`nama:kunci-base64-32-byte`); di production ganti nilainya atau sambungkan MinIO ke KMS/KES eksternal. Jika MinIO dijalankan tanpa KMS, `putObject` ditolak dengan `NotImplemented: KMS is not configured` dan API mengembalikan 503 "Penyimpanan dokumen terenkripsi (SSE) gagal".
+
 ### 3. Build Shared, Migrasi Database & Seed Data Dummy
 ```bash
 pnpm --filter @pt-abc/shared build
@@ -98,7 +101,7 @@ Seluruh akun demo menggunakan kata sandi default **`Ptabc@2026!`** *(khusus data
 | Username / NIP | Peran | Skenario Referensi |
 | :--- | :--- | :--- |
 | `admin` | `ADMIN` | Manajemen akun RBAC, kesehatan integrasi, audit sistem |
-| `hrd.personalia` | `HRD` | Verifikasi *side-by-side*, H-90, rekap & ekspor |
+| `hrd.personalia` | `HRD` | Verifikasi *side-by-side*, data keluarga & ekspor dokumen |
 | `pimpinan` | `PIMPINAN` | Dashboard eksekutif & audit (*read-only*) |
 | `202104015` | `PEGAWAI` | Budi Santoso (L, 1 istri berhak, 3 anak: P1, P2, Cadangan) |
 | `201902088` | `PEGAWAI` | Rina Kartika (P, Cerai Hidup, 2 anak berhak) |
@@ -145,7 +148,7 @@ pnpm build
 ```
 
 ### Pengujian Integrasi PostgreSQL Nyata
-Untuk menjalankan skenario transaksi atomik, *partial unique index*, trigger *append-only*, dan *SQL Views* di `apps/api/test/postgres-workflow.spec.ts` terhadap PostgreSQL yang sudah dimigrasi:
+Untuk menjalankan skenario transaksi atomik, trigger *append-only*, dan *SQL Views* di `apps/api/test/postgres-workflow.spec.ts` terhadap PostgreSQL yang sudah dimigrasi:
 ```bash
 RUN_PG_TESTS=true pnpm --filter @pt-abc/api test
 ```
@@ -161,7 +164,5 @@ pnpm --filter @pt-abc/web test:e2e
 
 - **`00:05 WIB` setiap hari**: Menerapkan pengajuan peristiwa yang sudah disetujui HRD ketika `tanggal_efektif` tercapai.
 - **`06:00 WIB` setiap hari**: Jendela jadwal sinkronisasi data induk pegawai (`pegawai_ref`).
-- **`07:00 WIB` setiap hari**: Pemindaian peringatan dini anak mendekati usia 20 tahun (**H-90**).
-- **`00:30 WIB` setiap tanggal 1**: Evaluasi kelayakan bulanan otomatis (*auto-cutoff* & *auto-promosi*) beserta penyimpanan *snapshot* bulanan (`rekap_kelayakan_snapshot`), dilindungi *PostgreSQL advisory lock*.
 - **Backup harian (`02:00 WIB`)**: Gunakan [infra/scripts/backup-daily.sh](infra/scripts/backup-daily.sh) untuk `pg_dump --format=custom` dan `mc mirror` bucket MinIO.
 - **Migrasi Excel lama**: Gunakan [infra/scripts/cleanse-excel-migration.ts](infra/scripts/cleanse-excel-migration.ts) untuk *cleansing* Buku Induk Excel pra-produksi.

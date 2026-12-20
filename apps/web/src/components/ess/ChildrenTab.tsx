@@ -143,7 +143,7 @@ export function ChildrenTab({
         <div>
           <h2 className="text-[14.5px] font-semibold text-[#111827]">3. Data Anak</h2>
           <p className="text-[12.5px] text-[#6B7280]">
-            Prioritas kuota maksimal 2 anak (Prioritas 1, Prioritas 2, Cadangan, atau Gugur) dievaluasi otomatis oleh sistem.
+            Urutan anak (anak ke-1, ke-2, dst.) dicatat sesuai dokumen resmi dan diverifikasi oleh HRD.
           </p>
         </div>
         <button
@@ -405,10 +405,6 @@ export function ChildrenTab({
       ) : (
         <div className="space-y-3">
           {childrenList.map((child) => {
-            const badge = child.display_status ?? {
-              label: child.statusVerifikasi || 'Pending',
-              tone: 'warning' as const,
-            };
             const canEdit =
               child.statusVerifikasi === 'Draft' ||
               child.statusVerifikasi === 'Perlu Revisi';
@@ -426,11 +422,8 @@ export function ChildrenTab({
                       <StatusBadge tone="neutral">
                         Anak ke-{child.anakKe} ({child.statusAnak})
                       </StatusBadge>
-                      <StatusBadge tone={badge.tone} dot={badge.tone === 'danger'}>
-                        {badge.label}
-                      </StatusBadge>
-                      <StatusBadge tone={getVerificationTone(child.statusVerifikasi)}>
-                        Verifikasi: {child.statusVerifikasi}
+                      <StatusBadge tone={getVerificationTone(child.statusVerifikasi)} dot={child.statusVerifikasi === 'Perlu Revisi'}>
+                          {child.statusVerifikasi}
                       </StatusBadge>
                     </div>
 

@@ -13,7 +13,6 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { UserRole } from '@pt-abc/shared';
 import {
   Bell,
-  Clock,
   FileSpreadsheet,
   History,
   Inbox,
@@ -83,22 +82,13 @@ const NAV_ITEMS: NavItem[] = [
       pathname === '/hrd' && (!tab || tab === 'verifikasi'),
   },
   {
-    id: 'hrd-h90',
-    href: '/hrd?tab=h90',
-    label: 'Peringatan H-90',
-    roles: [UserRole.HRD, UserRole.PIMPINAN],
-    icon: Clock,
-    group: 'MENU',
-    match: (pathname, tab) => pathname === '/hrd' && tab === 'h90',
-  },
-  {
-    id: 'hrd-rekap',
-    href: '/hrd?tab=rekap',
-    label: 'Rekap & Ekspor',
+    id: 'hrd-data',
+    href: '/hrd?tab=data',
+    label: 'Data Keluarga & Ekspor',
     roles: [UserRole.HRD, UserRole.PIMPINAN],
     icon: FileSpreadsheet,
     group: 'MENU',
-    match: (pathname, tab) => pathname === '/hrd' && tab === 'rekap',
+    match: (pathname, tab) => pathname === '/hrd' && tab === 'data',
   },
   {
     id: 'hrd-audit',

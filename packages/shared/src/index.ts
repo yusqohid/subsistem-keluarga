@@ -3,11 +3,6 @@
  */
 export const NIK_KK_REGEX = /^[0-9]{16}$/;
 
-/**
- * Regex format periode penggajian YYYY-MM.
- */
-export const PERIODE_REGEX = /^\d{4}-(0[1-9]|1[0-2])$/;
-
 export const MAX_DOCUMENT_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const ALLOWED_DOCUMENT_MIME_TYPES = [
   'application/pdf',
@@ -97,8 +92,6 @@ export enum JenisPeristiwa {
   LAHIR = 'LAHIR',
   CERAI = 'CERAI',
   WAFAT = 'WAFAT',
-  AUTO_CUTOFF_20 = 'AUTO_CUTOFF_20',
-  AUTO_PROMOSI = 'AUTO_PROMOSI',
   VERIFIKASI = 'VERIFIKASI',
   KOREKSI_HRD = 'KOREKSI_HRD',
 }
@@ -120,8 +113,6 @@ export enum StatusPengajuanVerifikasi {
   DITOLAK = 'DITOLAK',
 }
 
-export type StatusTunjanganIstriLabel = 'Ya' | 'Tidak' | 'Pending';
-
 export type StatusToneShared =
   | 'success'
   | 'warning'
@@ -129,12 +120,6 @@ export type StatusToneShared =
   | 'violet'
   | 'danger'
   | 'neutral';
-
-export interface DisplayStatusBadge {
-  label: string;
-  tone: StatusToneShared;
-  reason?: string;
-}
 
 export const DIVISI_LIST = [
   'SDM',

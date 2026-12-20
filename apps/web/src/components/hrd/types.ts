@@ -7,8 +7,9 @@ import {
 
 export interface HrdDashboardKpi {
   total_pegawai: number;
-  berhak_tunj_istri: number;
-  anak_berhak: number;
+  kk_terverifikasi: number;
+  pasangan_terverifikasi: number;
+  anak_terverifikasi: number;
   antrean_verifikasi: number;
 }
 
@@ -24,15 +25,6 @@ export interface HrdPendingEmployee {
 
 export interface HrdDashboardResponse {
   kpi: HrdDashboardKpi;
-  early_warning_h90: Array<
-    EssAnak & {
-      pegawai: {
-        nip: string;
-        namaPegawai: string;
-        divisi: string;
-      };
-    }
-  >;
   pending_new_employees_total?: number;
   pending_new_employees: HrdPendingEmployee[];
   recent_activities: AuditLogItem[];
@@ -73,63 +65,11 @@ export interface VerificationQueueItem {
   pegawai: VerificationPegawai;
 }
 
-export interface H90WarningItem {
-  id_anak: number;
-  nip: string;
-  nama_pegawai: string;
-  divisi: string;
-  nik_anak: string;
-  nama_anak: string;
-  anak_ke: number;
-  tanggal_lahir: string;
-  tanggal_ulang_tahun_20: string;
-  sisa_hari: number;
-  berhak_tunj_anak: boolean;
-  urutan_prioritas: number | null;
-}
-
-export interface H90Response {
-  status: string;
-  generated_at: string;
-  total: number;
-  data: H90WarningItem[];
-}
-
-export interface RecapChildItem {
-  anak_ke: number;
-  urutan_prioritas: number | null;
-  nik_anak: string;
-  nama: string;
-}
-
-export interface RecapItem {
-  nip: string;
-  nama_pegawai: string;
-  jenis_kelamin: string;
-  divisi: string;
-  status_tunj_istri: string;
-  berhak_tunj_istri: boolean;
-  anak_total: number;
-  anak_berhak: number;
-  daftar_anak_berhak: RecapChildItem[];
-  anak_cadangan_count: number;
-  golongan_darah_keluarga: string[];
-  catatan_kelayakan: string;
-}
-
 export interface PaginationMeta {
   page: number;
   limit: number;
   total_records: number;
   total_pages: number;
-}
-
-export interface RecapResponse {
-  status: string;
-  periode: string;
-  generated_at: string;
-  pagination: PaginationMeta;
-  data: RecapItem[];
 }
 
 export interface AuditLogItem {
@@ -139,8 +79,8 @@ export interface AuditLogItem {
   idEntitasTerkait: number;
   jenisPeristiwa: string;
   tanggalEfektif: string;
-  tunjanganSebelum: string;
-  tunjanganSesudah: string;
+  statusSebelum: string;
+  statusSesudah: string;
   keterangan: string | null;
   waktuCatat: string;
   pegawai?: {
@@ -168,4 +108,66 @@ export interface AdminUserItem {
     namaPegawai: string;
     divisi: string;
   } | null;
+}
+
+export interface FamilyKkSummary {
+  no_kk: string;
+  nama_kepala_keluarga: string;
+  alamat_kk: string;
+  kelurahan_kecamatan: string;
+  kota_provinsi: string;
+  tanggal_terbit_kk: string;
+  status_verifikasi: string;
+}
+
+export interface FamilySpouseSummary {
+  id_pasangan: number;
+  nik_pasangan: string;
+  nama_lengkap: string;
+  jenis_kelamin: string;
+  tempat_tanggal_lahir: string;
+  golongan_darah: string;
+  pekerjaan: string | null;
+  status_hubungan: string;
+  no_buku_nikah: string;
+  tanggal_menikah: string;
+  status_perkawinan: string;
+  tanggal_berakhir: string | null;
+  status_hidup: string;
+  status_verifikasi: string;
+}
+
+export interface FamilyChildSummary {
+  anak_ke: number;
+  nik_anak: string;
+  nama_lengkap: string;
+  jenis_kelamin: string;
+  tempat_lahir: string;
+  tanggal_lahir: string;
+  golongan_darah: string;
+  status_anak: string;
+  no_akta_lahir: string;
+  status_pendidikan: string | null;
+  status_pernikahan: string;
+  status_hidup: string;
+  status_verifikasi: string;
+}
+
+export interface FamilyRow {
+  nip: string;
+  nama_pegawai: string;
+  jenis_kelamin: string;
+  divisi: string;
+  jabatan: string;
+  kartu_keluarga: FamilyKkSummary | null;
+  nama_kepala_keluarga: string;
+  istri: FamilySpouseSummary | null;
+  anak: FamilyChildSummary[];
+}
+
+export interface FamilyListResponse {
+  status: string;
+  generated_at: string;
+  pagination: PaginationMeta;
+  data: FamilyRow[];
 }

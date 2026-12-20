@@ -10,15 +10,6 @@ const ESS_PROFILE_MOCK = {
   statusKepegawaian: 'Tetap',
   tanggalMasuk: '2021-04-01T00:00:00.000Z',
   statusNikahAwal: 'Menikah',
-  status_kelayakan: 'Berhak',
-  eligibility_summary: {
-    status_kelayakan: 'Berhak',
-    status_tunj_istri: { label: 'Menunggu HRD', tone: 'warning' },
-    anak_berhak_count: 0,
-    anak_cadangan_count: 0,
-    anak_total_count: 1,
-    reason: 'Menunggu verifikasi HRD',
-  },
   kartuKeluarga: [
     {
       idKk: 10,
@@ -50,7 +41,6 @@ const ESS_PROFILE_MOCK = {
       statusPerkawinan: 'Menikah Aktif',
       tanggalBerakhir: null,
       statusHidup: 'Hidup',
-      berhakTunjIstri: false,
       statusVerifikasi: 'Draft',
       display_status: { label: 'Pending (Draft)', tone: 'warning' },
     },
@@ -72,8 +62,6 @@ const ESS_PROFILE_MOCK = {
       statusPernikahan: 'Belum Menikah',
       statusPendidikan: 'SD',
       statusHidup: 'Hidup',
-      berhakTunjAnak: false,
-      urutanPrioritas: null,
       statusVerifikasi: 'Draft',
       display_status: { label: 'Pending (Draft)', tone: 'warning' },
     },
@@ -84,11 +72,11 @@ const ESS_PROFILE_MOCK = {
 const HRD_DASHBOARD_MOCK = {
   kpi: {
     total_pegawai: 25,
-    berhak_tunj_istri: 14,
-    anak_berhak: 28,
+    kk_terverifikasi: 20,
+    pasangan_terverifikasi: 14,
+    anak_terverifikasi: 28,
     antrean_verifikasi: 1,
   },
-  early_warning_h90: [],
   pending_new_employees_total: 0,
   pending_new_employees: [],
   recent_activities: [],
@@ -213,7 +201,7 @@ test.describe('Critical Flows - Sub-Sistem Informasi Keluarga', () => {
     await page.goto('/');
 
     const kkTab = page.getByRole('tab', { name: /1\. Kartu Keluarga/i });
-    const spouseTab = page.getByRole('tab', { name: /2\. Data Pasangan/i });
+    const spouseTab = page.getByRole('tab', { name: /2\. Data Istri/i });
     const childTab = page.getByRole('tab', { name: /3\. Data Anak/i });
     const docsTab = page.getByRole('tab', { name: /4\. Dokumen Legal/i });
 
@@ -230,7 +218,7 @@ test.describe('Critical Flows - Sub-Sistem Informasi Keluarga', () => {
 
     // P0-1: Edit pasangan memanggil PUT /ess/spouse/20
     await spouseTab.click();
-    await expect(page.getByRole('heading', { name: '2. Data Pasangan' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '2. Data Istri' })).toBeVisible();
     await page.getByRole('button', { name: 'Edit' }).first().click();
     await page.locator('#spouse-nama').fill('Siti Rahmawati Edit');
     await page.getByRole('button', { name: 'Simpan Pasangan' }).click();
@@ -248,7 +236,7 @@ test.describe('Critical Flows - Sub-Sistem Informasi Keluarga', () => {
     await expect(page.getByRole('heading', { name: '4. Dokumen Legal (MinIO Vault)' })).toBeVisible();
   });
 
-  test('HRD side-by-side verification and recap export tabs', async ({ page }) => {
+  test('HRD side-by-side verification and family data export tabs', async ({ page }) => {
     await page.route('**/api/v1/auth/me', async (route) => {
       await route.fulfill({
         status: 200,
@@ -294,12 +282,13 @@ test.describe('Critical Flows - Sub-Sistem Informasi Keluarga', () => {
       });
     });
 
-    await page.route('**/api/v1/reports/recap**', async (route) => {
+    await page.route('**/api/v1/reports/family**', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          periode: '2026-01',
+          status: 'success',
+          generated_at: '2026-12-20T00:00:00.000Z',
           data: [],
           pagination: { page: 1, limit: 25, total_records: 0, total_pages: 1 },
         }),
@@ -318,12 +307,14 @@ test.describe('Critical Flows - Sub-Sistem Informasi Keluarga', () => {
         .first(),
     ).toBeVisible();
 
-    const recapTab = page.getByRole('tab', { name: /Rekap & Ekspor/i });
-    await recapTab.click();
-    await expect(page.getByRole('button', { name: 'Unduh XLSX' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Unduh PDF' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Unduh CSV' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Unduh JSON' })).toBeVisible();
+    const dataTab = page.getByRole('tab', { name: /Data Keluarga & Ekspor/i });
+    await dataTab.click();
+    await expect(page.getByRole('heading', { name: /Output 2 · Data Lengkap Semua Pegawai/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Output 1 · Detail Keluarga Per Pegawai/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Unduh PDF/i }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'XLSX' }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'CSV' }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'JSON' }).first()).toBeVisible();
   });
 
   test('P2-17: Pimpinan accessing /hrd never calls /hrd/verifications', async ({ page }) => {
@@ -363,11 +354,16 @@ test.describe('Critical Flows - Sub-Sistem Informasi Keluarga', () => {
       await route.fulfill({ status: 403, body: '{}' });
     });
 
-    await page.route('**/api/v1/reports/h90**', async (route) => {
+    await page.route('**/api/v1/reports/family**', async (route) => {
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify({ status: 'success', generated_at: '2026-12-07T00:00:00Z', total: 0, data: [] }),
+        body: JSON.stringify({
+          status: 'success',
+          generated_at: '2026-12-20T00:00:00Z',
+          data: [],
+          pagination: { page: 1, limit: 25, total_records: 0, total_pages: 1 },
+        }),
       });
     });
 

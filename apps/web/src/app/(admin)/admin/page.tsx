@@ -10,7 +10,6 @@ import {
   HardDrive,
   History,
   KeyRound,
-  Play,
   Plus,
   RefreshCw,
   Server,
@@ -66,12 +65,12 @@ const RBAC_MATRIX = [
   {
     role: UserRole.ADMIN,
     name: 'Admin Sistem',
-    scope: 'Kelola akun RBAC, pemicu evaluasi massal, serta pemantauan integrasi & kesehatan sistem',
+    scope: 'Kelola akun RBAC serta pemantauan integrasi & kesehatan sistem',
   },
   {
     role: UserRole.HRD,
     name: 'Personalia / HRD',
-    scope: 'Verifikasi dokumen side-by-side, kelola peringatan H-90, rekap & ekspor penggajian',
+    scope: 'Verifikasi dokumen side-by-side, kelola data keluarga, dan unduh dokumen resmi',
   },
   {
     role: UserRole.PEGAWAI,
@@ -86,22 +85,24 @@ const RBAC_MATRIX = [
   {
     role: UserRole.PIMPINAN,
     name: 'Pimpinan Perusahaan',
-    scope: 'Pantau KPI dashboard, peringatan H-90, rekap kelayakan, dan audit trail (baca saja)',
+    scope: 'Pantau KPI dashboard, data keluarga, dan audit trail (baca saja)',
   },
 ];
 
 const SAMPLE_INTEGRATION_PAYLOAD = JSON.stringify(
   {
     status: 'success',
-    periode: '2026-12',
-    total_records: 5,
+    pagination: { page: 1, limit: 25, total_records: 5, total_pages: 1 },
     data: [
       {
         nip: '202104015',
-        status_tunj_istri: 'Ya',
-        berhak_tunj_istri: true,
-        anak_berhak: 2,
-        catatan: 'Aktif; Anak ke-3 Cadangan',
+        nama_pegawai: 'Budi Santoso',
+        jenis_kelamin: 'L',
+        divisi: 'Produksi',
+        nama_kepala_keluarga: 'Budi Santoso',
+        kartu_keluarga: { no_kk: '1371051203190004' },
+        istri: { nama_lengkap: 'Siti Rahmawati', nik_pasangan: '1371055408950002' },
+        anak: [{ anak_ke: 1, nama_lengkap: 'Fajar Pratama' }],
       },
     ],
   },
@@ -141,7 +142,6 @@ function AdminPageContent() {
   const [resetting, setResetting] = useState(false);
 
   const [togglingId, setTogglingId] = useState<number | null>(null);
-  const [evaluatingAll, setEvaluatingAll] = useState(false);
 
   const tabParam = searchParams.get('tab') as AdminTabId | null;
   useEffect(() => {
@@ -321,51 +321,6 @@ function AdminPageContent() {
     }
   }
 
-  async function handleEvaluateAll() {
-    setFeedback(null);
-    setEvaluatingAll(true);
-    try {
-      const result = await apiFetch<{
-        message?: string;
-        job_id?: string;
-      }>('/hrd/evaluate-all', { method: 'POST' });
-
-      let msg = result?.message || 'Evaluasi kelayakan massal dimulai.';
-      if (result?.job_id) {
-        for (let attempt = 0; attempt < 30; attempt += 1) {
-          const job = await apiFetch<{
-            status: 'RUNNING' | 'COMPLETED' | 'FAILED';
-            processedEmployees: number;
-            error?: string;
-          }>(`/hrd/evaluate-all/${result.job_id}`);
-          if (job.status === 'COMPLETED') {
-            msg = `Evaluasi kelayakan massal selesai dijalankan (${job.processedEmployees} pegawai diproses).`;
-            break;
-          }
-          if (job.status === 'FAILED') {
-            throw new Error(job.error || 'Job evaluasi massal gagal.');
-          }
-          await new Promise((resolve) => setTimeout(resolve, 400));
-        }
-      }
-
-      setFeedback({ type: 'success', message: msg });
-      showToast(msg, 'success');
-      await loadAdminAudit();
-    } catch (err) {
-      const msg =
-        err instanceof ApiError
-          ? err.message
-          : err instanceof Error
-            ? err.message
-            : 'Gagal memicu evaluasi kelayakan massal.';
-      setFeedback({ type: 'error', message: msg });
-      showToast(msg, 'error');
-    } finally {
-      setEvaluatingAll(false);
-    }
-  }
-
   const commandItems = useMemo<CommandItem[]>(
     () => [
       {
@@ -376,7 +331,7 @@ function AdminPageContent() {
       },
       {
         id: 'admin-cmd-integrasi',
-        label: 'Mesin Kelayakan & Integrasi',
+        label: 'Integrasi & Kesehatan Sistem',
         description: 'Status PostgreSQL, MinIO, dan kontrak REST API',
         onSelect: () => selectTab('integrasi'),
       },
@@ -406,19 +361,10 @@ function AdminPageContent() {
               Administrasi RBAC &amp; Integrasi Sistem
             </h1>
             <p className="mt-0.5 text-[13px] text-[#6B7280]">
-              Kelola akun pengguna, jalankan evaluasi kelayakan massal, dan pantau kesehatan koneksi antar subsistem.
+              Kelola akun pengguna dan pantau kesehatan koneksi antar subsistem.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={evaluatingAll}
-              onClick={() => void handleEvaluateAll()}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#E5E7EB] bg-white px-3.5 py-2 text-[13px] font-medium text-[#111827] hover:bg-[#F9FAFB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#111827] disabled:opacity-60"
-            >
-              <Play className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-              <span>{evaluatingAll ? 'Mengevaluasi...' : 'Evaluasi Massal'}</span>
-            </button>
             <button
               type="button"
               onClick={() => setCreateOpen(true)}
@@ -702,7 +648,7 @@ function AdminPageContent() {
                   </StatusBadge>
                 </div>
                 <p className="font-mono text-[11.5px] text-[#6B7280]">
-                  Views: v_rekap_kelayakan_tunjangan · v_master_detail_keluarga
+                  Views: v_data_keluarga_pegawai · v_master_detail_keluarga
                 </p>
               </div>
 
@@ -750,31 +696,9 @@ function AdminPageContent() {
               </div>
             </div>
 
-            <section className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-[14.5px] font-semibold text-[#111827]">
-                    Pemicu Manual Eligibility Engine
-                  </h2>
-                  <p className="mt-0.5 text-[12.5px] text-[#6B7280]">
-                    Jalankan evaluasi ulang batas usia 20 tahun dan auto-promosi kuota 2 anak untuk seluruh pegawai secara idempoten.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  disabled={evaluatingAll}
-                  onClick={() => void handleEvaluateAll()}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#111827] px-4 py-2 text-[13px] font-medium text-white hover:bg-[#1F2937] disabled:opacity-60"
-                >
-                  <Play className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-                  <span>{evaluatingAll ? 'Menjalankan Evaluasi...' : 'Jalankan Evaluasi Massal'}</span>
-                </button>
-              </div>
-            </section>
-
             <div className="overflow-x-auto rounded-xl border border-[#E5E7EB] bg-[#111827] p-4 text-[#E5E7EB]">
               <p className="mb-2 font-mono text-[11.5px] text-[#D1D5DB]">
-                Contoh Payload Kontrak Integrasi · GET /api/v1/integration/payroll-recap
+                Contoh Payload Kontrak Integrasi · GET /api/v1/integration/family-master
               </p>
               <pre className="font-mono text-[12px] leading-relaxed">
                 {SAMPLE_INTEGRATION_PAYLOAD}
@@ -789,10 +713,10 @@ function AdminPageContent() {
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E5E7EB] px-5 py-3.5">
                 <div>
                   <h2 className="text-[14.5px] font-semibold text-[#111827]">
-                    Log Aktivitas Administratif (RBAC &amp; Evaluasi)
+                    Log Aktivitas Administratif (RBAC)
                   </h2>
                   <p className="text-[12px] text-[#6B7280]">
-                    Jejak pembuatan akun, perubahan status aktif, reset kata sandi, dan pemicu evaluasi massal.
+                    Jejak pembuatan akun, perubahan status aktif, dan reset kata sandi.
                   </p>
                 </div>
                 <button

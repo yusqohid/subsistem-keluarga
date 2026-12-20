@@ -27,12 +27,6 @@ export class UpsertKkDto {
   @Matches(NIK_KK_REGEX, { message: 'no_kk harus tepat 16 digit numerik' })
   no_kk!: string;
 
-  @ApiProperty({ example: 'Budi Santoso' })
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  nama_kepala_keluarga!: string;
-
   @ApiProperty({ example: 'Jl. Khatib Sulaiman No. 12' })
   @IsString()
   @IsNotEmpty()

@@ -1,4 +1,12 @@
-import { Controller, Get, Query, Res, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Param,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiHeader,
@@ -24,45 +32,45 @@ export class ReportingController {
     private readonly auditService: AuditService,
   ) {}
 
-  @Get('reports/recap')
+  @Get('reports/family')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.HRD, UserRole.PIMPINAN)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Rekap kelayakan tunjangan keluarga untuk HRD & Pimpinan' })
-  @ApiResponse({ status: 200, description: 'Rekap kelayakan tunjangan' })
-  getReportRecap(
-    @Query('periode') periode?: string,
-    @Query('divisi') divisi?: string,
+  @ApiOperation({ summary: 'Daftar pegawai beserta ringkasan data keluarga (satu baris per pegawai)' })
+  @ApiResponse({ status: 200, description: 'Daftar data keluarga pegawai' })
+  getFamilyList(
     @Query('nip') nip?: string,
+    @Query('divisi') divisi?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.reportingService.getPayrollRecap({
-      periode,
-      divisi,
+    return this.reportingService.getFamilyList({
       nip,
+      divisi,
       page: page ? Number(page) : undefined,
       limit: limit ? Number(limit) : undefined,
     });
   }
 
-  @Get('reports/export')
+  @Get('reports/family/export')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.HRD, UserRole.PIMPINAN)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Ekspor rekap kelayakan tunjangan keluarga (xlsx, pdf, csv, json)' })
-  @ApiQuery({ name: 'format', enum: ['xlsx', 'pdf', 'csv', 'json'], required: false })
-  @ApiResponse({ status: 200, description: 'File ekspor rekap kelayakan tunjangan' })
-  async exportReports(
+  @ApiOperation({
+    summary: 'Ekspor dokumen data lengkap seluruh pegawai (1 baris per pegawai; pdf utama)',
+  })
+  @ApiQuery({ name: 'format', enum: ['pdf', 'xlsx', 'csv', 'json'], required: false })
+  @ApiQuery({ name: 'divisi', required: false })
+  @ApiQuery({ name: 'nip', required: false })
+  @ApiResponse({ status: 200, description: 'File data lengkap keluarga seluruh pegawai' })
+  async exportFamilyMaster(
     @Res() res: Response,
     @Query('format') format?: string,
-    @Query('periode') periode?: string,
     @Query('divisi') divisi?: string,
     @Query('nip') nip?: string,
   ) {
-    const exported = await this.reportingService.exportReport({
+    const exported = await this.reportingService.exportFamilyMaster({
       format,
-      periode,
       divisi,
       nip,
     });
@@ -71,36 +79,19 @@ export class ReportingController {
     res.send(exported.buffer);
   }
 
-  @Get('reports/h90')
+  @Get('reports/family/:nip/export')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.HRD, UserRole.PIMPINAN)
   @ApiBearerAuth()
-  @ApiOperation({
-    summary: 'Daftar peringatan dini H-90 anak yang akan mencapai usia 20 tahun dalam 1-90 hari',
-  })
-  @ApiResponse({ status: 200, description: 'Daftar anak dalam jendela peringatan H-90' })
-  getH90Warnings(@Query('divisi') divisi?: string, @Query('nip') nip?: string) {
-    return this.reportingService.getH90Warnings({ divisi, nip });
-  }
-
-  @Get('reports/h90/export')
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles(UserRole.HRD, UserRole.PIMPINAN)
-  @ApiBearerAuth()
-  @ApiOperation({ summary: 'Ekspor daftar peringatan dini H-90 (xlsx, pdf, csv, json)' })
-  @ApiQuery({ name: 'format', enum: ['xlsx', 'pdf', 'csv', 'json'], required: false })
-  @ApiResponse({ status: 200, description: 'File ekspor peringatan dini H-90' })
-  async exportH90Warnings(
+  @ApiOperation({ summary: 'Ekspor dokumen detail keluarga per pegawai (pdf utama)' })
+  @ApiQuery({ name: 'format', enum: ['pdf', 'xlsx', 'csv', 'json'], required: false })
+  @ApiResponse({ status: 200, description: 'File detail keluarga pegawai' })
+  async exportFamilyDetail(
     @Res() res: Response,
+    @Param('nip') nip: string,
     @Query('format') format?: string,
-    @Query('divisi') divisi?: string,
-    @Query('nip') nip?: string,
   ) {
-    const exported = await this.reportingService.exportH90Warnings({
-      format,
-      divisi,
-      nip,
-    });
+    const exported = await this.reportingService.exportFamilyDetail({ nip, format });
     res.setHeader('Content-Type', exported.contentType);
     res.setHeader('Content-Disposition', `attachment; filename="${exported.filename}"`);
     res.send(exported.buffer);
@@ -110,8 +101,8 @@ export class ReportingController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.HRD, UserRole.PIMPINAN, UserRole.ADMIN)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Riwayat perubahan keluarga (append-only audit trail)' })
-  @ApiResponse({ status: 200, description: 'Log audit perubahan keluarga' })
+  @ApiOperation({ summary: 'Riwayat perubahan data keluarga (append-only audit trail)' })
+  @ApiResponse({ status: 200, description: 'Log audit perubahan data keluarga' })
   getAuditLogs(
     @Query('divisi') divisi?: string,
     @Query('nip') nip?: string,
@@ -136,9 +127,9 @@ export class ReportingController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.HRD, UserRole.PIMPINAN, UserRole.ADMIN)
   @ApiBearerAuth()
-  @ApiOperation({ summary: 'Ekspor riwayat perubahan keluarga (xlsx, pdf, csv, json)' })
+  @ApiOperation({ summary: 'Ekspor riwayat perubahan data keluarga (xlsx, pdf, csv, json)' })
   @ApiQuery({ name: 'format', enum: ['xlsx', 'pdf', 'csv', 'json'], required: false })
-  @ApiResponse({ status: 200, description: 'File ekspor audit trail perubahan keluarga' })
+  @ApiResponse({ status: 200, description: 'File ekspor audit trail perubahan data keluarga' })
   async exportAuditLogs(
     @Res() res: Response,
     @Query('format') format?: string,
@@ -161,34 +152,58 @@ export class ReportingController {
     res.send(exported.buffer);
   }
 
-  @Get('integration/payroll-recap')
+  @Get('integration/family-detail')
   @UseGuards(ServiceTokenGuard)
   @Roles(UserRole.INTEGRATION, UserRole.ADMIN)
   @ApiBearerAuth()
   @ApiHeader({
     name: 'X-Subsystem-Client',
     required: false,
-    description: 'Identitas subsistem pemanggil (misal: penggajian) untuk autentikasi service-to-service',
+    description: 'Identitas subsistem pemanggil untuk autentikasi service-to-service',
   })
-  @ApiOperation({ summary: 'Endpoint read-only rekap kelayakan untuk Sub-Sistem Penggajian' })
-  @ApiQuery({ name: 'periode', required: true, example: '2026-11' })
-  @ApiResponse({ status: 200, description: 'Rekap kelayakan tunjangan per pegawai' })
-  @ApiResponse({ status: 400, description: 'Parameter periode wajib diisi (YYYY-MM)' })
-  getIntegrationPayrollRecap(
-    @Query('periode') periode?: string,
-    @Query('divisi') divisi?: string,
+  @ApiOperation({ summary: 'Endpoint read-only detail keluarga per pegawai (output 1)' })
+  @ApiQuery({ name: 'nip', required: true })
+  @ApiResponse({ status: 200, description: 'Detail keluarga pegawai' })
+  getIntegrationFamilyDetail(@Query('nip') nip?: string) {
+    if (!nip || nip.trim().length === 0) {
+      throw new BadRequestException({
+        message: "Parameter query 'nip' wajib diisi.",
+        details: [{ field: 'nip', issue: 'Wajib diisi untuk mengambil detail keluarga per pegawai' }],
+      });
+    }
+    return this.reportingService.getFamilyDetail(nip.trim());
+  }
+
+  @Get('integration/family-detail/export')
+  @UseGuards(ServiceTokenGuard)
+  @Roles(UserRole.INTEGRATION, UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiHeader({
+    name: 'X-Subsystem-Client',
+    required: false,
+    description: 'Identitas subsistem pemanggil untuk autentikasi service-to-service',
+  })
+  @ApiOperation({ summary: 'Ekspor dokumen detail keluarga per pegawai (output 1)' })
+  @ApiQuery({ name: 'nip', required: true })
+  @ApiQuery({ name: 'format', enum: ['pdf', 'xlsx', 'csv', 'json'], required: false })
+  async exportIntegrationFamilyDetail(
+    @Res() res: Response,
     @Query('nip') nip?: string,
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
+    @Query('format') format?: string,
   ) {
-    return this.reportingService.getPayrollRecap({
-      periode,
-      requirePeriode: true,
-      divisi,
-      nip,
-      page: page ? Number(page) : undefined,
-      limit: limit ? Number(limit) : undefined,
+    if (!nip || nip.trim().length === 0) {
+      throw new BadRequestException({
+        message: "Parameter query 'nip' wajib diisi.",
+        details: [{ field: 'nip', issue: 'Wajib diisi untuk mengambil detail keluarga per pegawai' }],
+      });
+    }
+    const exported = await this.reportingService.exportFamilyDetail({
+      nip: nip.trim(),
+      format,
     });
+    res.setHeader('Content-Type', exported.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${exported.filename}"`);
+    res.send(exported.buffer);
   }
 
   @Get('integration/family-master')
@@ -200,22 +215,53 @@ export class ReportingController {
     required: false,
     description: 'Identitas subsistem pemanggil untuk autentikasi service-to-service',
   })
-  @ApiOperation({ summary: 'Endpoint read-only master detail keluarga terverifikasi' })
-  @ApiResponse({ status: 200, description: 'Master detail anggota keluarga' })
+  @ApiOperation({ summary: 'Endpoint read-only data lengkap keluarga seluruh pegawai (output 2)' })
+  @ApiQuery({ name: 'nip', required: false })
+  @ApiQuery({ name: 'divisi', required: false })
+  @ApiQuery({ name: 'page', required: false })
+  @ApiQuery({ name: 'limit', required: false })
+  @ApiResponse({ status: 200, description: 'Data keluarga seluruh pegawai (1 baris per pegawai)' })
   getIntegrationFamilyMaster(
     @Query('nip') nip?: string,
     @Query('divisi') divisi?: string,
-    @Query('include_inactive') includeInactive?: string,
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    return this.reportingService.getFamilyMaster({
+    return this.reportingService.getFamilyList({
       nip,
       divisi,
-      include_inactive: includeInactive === 'true',
       page: page ? Number(page) : undefined,
       limit: limit ? Number(limit) : undefined,
     });
+  }
+
+  @Get('integration/family-master/export')
+  @UseGuards(ServiceTokenGuard)
+  @Roles(UserRole.INTEGRATION, UserRole.ADMIN)
+  @ApiBearerAuth()
+  @ApiHeader({
+    name: 'X-Subsystem-Client',
+    required: false,
+    description: 'Identitas subsistem pemanggil untuk autentikasi service-to-service',
+  })
+  @ApiOperation({ summary: 'Ekspor dokumen data lengkap keluarga seluruh pegawai (output 2)' })
+  @ApiQuery({ name: 'format', enum: ['pdf', 'xlsx', 'csv', 'json'], required: false })
+  @ApiQuery({ name: 'nip', required: false })
+  @ApiQuery({ name: 'divisi', required: false })
+  async exportIntegrationFamilyMaster(
+    @Res() res: Response,
+    @Query('format') format?: string,
+    @Query('nip') nip?: string,
+    @Query('divisi') divisi?: string,
+  ) {
+    const exported = await this.reportingService.exportFamilyMaster({
+      format,
+      nip,
+      divisi,
+    });
+    res.setHeader('Content-Type', exported.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${exported.filename}"`);
+    res.send(exported.buffer);
   }
 
   @Get('health')

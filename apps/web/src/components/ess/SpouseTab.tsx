@@ -33,11 +33,10 @@ export function SpouseTab({
 
   const [nikPasangan, setNikPasangan] = useState('');
   const [namaLengkap, setNamaLengkap] = useState('');
-  const [jenisKelamin, setJenisKelamin] = useState<Gender>(Gender.P);
+  const [jenisKelamin] = useState<Gender>(Gender.P);
   const [tempatTanggalLahir, setTempatTanggalLahir] = useState('');
   const [golonganDarah, setGolonganDarah] = useState<GolonganDarah>(GolonganDarah.O);
   const [pekerjaan, setPekerjaan] = useState('');
-  const [statusHubungan, setStatusHubungan] = useState<HubunganPasangan>(HubunganPasangan.Istri);
   const [noBukuNikah, setNoBukuNikah] = useState('');
   const [tanggalMenikah, setTanggalMenikah] = useState('');
 
@@ -49,11 +48,9 @@ export function SpouseTab({
     setEditingId(null);
     setNikPasangan('');
     setNamaLengkap('');
-    setJenisKelamin(Gender.P);
     setTempatTanggalLahir('');
     setGolonganDarah(GolonganDarah.O);
     setPekerjaan('');
-    setStatusHubungan(HubunganPasangan.Istri);
     setNoBukuNikah('');
     setTanggalMenikah('');
   }
@@ -64,11 +61,9 @@ export function SpouseTab({
     setEditingId(spouse.idPasangan);
     setNikPasangan(spouse.nikPasangan);
     setNamaLengkap(spouse.namaLengkap);
-    setJenisKelamin(spouse.jenisKelamin);
     setTempatTanggalLahir(spouse.tempatTanggalLahir);
     setGolonganDarah(spouse.golonganDarah);
     setPekerjaan(spouse.pekerjaan ?? '');
-    setStatusHubungan(spouse.statusHubungan);
     setNoBukuNikah(spouse.noBukuNikah);
     setTanggalMenikah(toDateInputValue(spouse.tanggalMenikah));
     setShowForm(true);
@@ -98,7 +93,7 @@ export function SpouseTab({
           tempat_tanggal_lahir: tempatTanggalLahir.trim(),
           golongan_darah: golonganDarah,
           pekerjaan: pekerjaan.trim() || undefined,
-          status_hubungan: statusHubungan,
+          status_hubungan: HubunganPasangan.Istri,
           no_buku_nikah: noBukuNikah.trim(),
           tanggal_menikah: tanggalMenikah,
         }),
@@ -128,9 +123,9 @@ export function SpouseTab({
     <div className="space-y-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-[14.5px] font-semibold text-[#111827]">2. Data Pasangan</h2>
+          <h2 className="text-[14.5px] font-semibold text-[#111827]">2. Data Istri</h2>
           <p className="text-[12.5px] text-[#6B7280]">
-            Aturan RB-01: Tunjangan istri hanya aktif bagi pegawai pria dengan istri hidup terverifikasi.
+            Data istri hanya diperlukan untuk pegawai laki-laki; pegawai perempuan otomatis menjadi kepala keluarga.
           </p>
         </div>
         <button
@@ -161,7 +156,7 @@ export function SpouseTab({
       {!hasActiveKk && (
         <div className="flex items-start gap-2.5 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] p-3.5 text-[12.5px] font-medium text-[#9A3412]">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-          <span>Lengkapi dan simpan Kartu Keluarga aktif terlebih dahulu sebelum menambah pasangan.</span>
+          <span>Lengkapi dan simpan Kartu Keluarga aktif terlebih dahulu sebelum menambah data istri.</span>
         </div>
       )}
 
@@ -192,7 +187,7 @@ export function SpouseTab({
         >
           <div className="sm:col-span-2">
             <h3 className="text-[13.5px] font-semibold text-[#111827]">
-              {editingId ? 'Ajukan Perubahan Data Pasangan' : 'Tambah Data Pasangan Baru'}
+              {editingId ? 'Ajukan Perubahan Data Istri' : 'Tambah Data Istri Baru'}
             </h3>
           </div>
 
@@ -235,32 +230,28 @@ export function SpouseTab({
 
           <div>
             <label htmlFor="spouse-hubungan" className="block text-[12px] font-medium text-[#374151]">
-              Hubungan <span className="text-[#991B1B]">*</span>
+              Hubungan
             </label>
-            <select
+            <input
               id="spouse-hubungan"
-              value={statusHubungan}
-              onChange={(e) => setStatusHubungan(e.target.value as HubunganPasangan)}
-              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
-            >
-              <option value={HubunganPasangan.Istri}>Istri</option>
-              <option value={HubunganPasangan.Suami}>Suami</option>
-            </select>
+              type="text"
+              readOnly
+              value={HubunganPasangan.Istri}
+              className="mt-1.5 block min-h-11 w-full cursor-not-allowed rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2 text-[13px] text-[#374151]"
+            />
           </div>
 
           <div>
             <label htmlFor="spouse-gender" className="block text-[12px] font-medium text-[#374151]">
-              Jenis Kelamin <span className="text-[#991B1B]">*</span>
+              Jenis Kelamin
             </label>
-            <select
+            <input
               id="spouse-gender"
-              value={jenisKelamin}
-              onChange={(e) => setJenisKelamin(e.target.value as Gender)}
-              className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
-            >
-              <option value={Gender.P}>Perempuan (P)</option>
-              <option value={Gender.L}>Laki-laki (L)</option>
-            </select>
+              type="text"
+              readOnly
+              value="Perempuan (P)"
+              className="mt-1.5 block min-h-11 w-full cursor-not-allowed rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2 text-[13px] text-[#374151]"
+            />
           </div>
 
           <div>
@@ -369,7 +360,7 @@ export function SpouseTab({
 
       {spouses.length === 0 ? (
         <div className="rounded-xl border border-dashed border-[#D1D5DB] bg-[#F9FAFB] p-6 text-center text-[13px] text-[#4B5563]">
-          Belum ada data pasangan tercatat. Gunakan tombol Tambah Pasangan setelah Kartu Keluarga aktif tersimpan.
+          Belum ada data istri tercatat. Gunakan tombol Tambah Istri setelah Kartu Keluarga aktif tersimpan.
         </div>
       ) : (
         <div className="space-y-3">
@@ -394,15 +385,6 @@ export function SpouseTab({
                         dot={spouse.statusVerifikasi === 'Perlu Revisi'}
                       >
                         {spouse.statusVerifikasi}
-                      </StatusBadge>
-                      <StatusBadge
-                        tone={spouse.display_status?.tone ?? (spouse.berhakTunjIstri ? 'success' : 'neutral')}
-                      >
-                        {spouse.display_status
-                          ? `Tunj. Istri: ${spouse.display_status.label}`
-                          : spouse.berhakTunjIstri
-                            ? 'Tunj. Istri: Berhak'
-                            : 'Tunj. Istri: Tidak Berhak'}
                       </StatusBadge>
                     </div>
                     <div className="grid grid-cols-1 gap-x-6 gap-y-1 text-[12px] text-[#4B5563] sm:grid-cols-2 lg:grid-cols-3">

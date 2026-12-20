@@ -42,8 +42,8 @@ flowchart TB
         M2["employee-sync (Sync pegawai_ref)"]
         M3["family-master (KK, Pasangan, Anak)"]
         M4["document-vault (Validasi & Stream Scan)"]
-        M5["eligibility-engine (RB-01..05, 6 Edge Cases, Cron Job)"]
-        M6["audit-notification (Audit Log & H-90)"]
+        M5["reporting (Dua Output Dokumen Keluarga)"]
+        M6["audit-notification (Audit Log & Notifikasi)"]
         M7["reporting-integration (Export & Read-Only API)"]
     end
 
@@ -94,7 +94,7 @@ subsistem-keluarga-pt-abc/
 │   │   ├── src/app/
 │   │   │   ├── (auth)/login/       # Halaman Login RBAC
 │   │   │   ├── (ess)/              # Portal ESS Pegawai (KK, Pasangan, Anak, Peristiwa)
-│   │   │   ├── (hrd)/              # Dashboard HRD, Antrean Side-by-Side, H-90, Rekap
+│   │   │   ├── (hrd)/              # Dashboard HRD, Antrean Side-by-Side, Data Keluarga & Ekspor
 │   │   │   └── (admin)/            # Manajemen Akun RBAC & Konfigurasi Cron
 │   │   └── src/components/         # Komponen UI (shadcn/ui, PDF/Image Viewer)
 │   └── api/                        # NestJS (Application Layer — Server API & Cron)
@@ -104,7 +104,7 @@ subsistem-keluarga-pt-abc/
 │           ├── employee-sync/      # Sinkronisasi pegawai_ref & deteksi Pending
 │           ├── family/             # CRUD KK, Pasangan, Anak, Pelaporan Peristiwa
 │           ├── documents/          # Upload MinIO, cek MIME/magic bytes, auth stream
-│           ├── eligibility/        # Pure domain engine (RB-01..05) + Cron Job
+│           ├── reporting/          # Dua output dokumen keluarga + ekspor
 │           ├── audit/              # Append-only riwayat_perubahan_keluarga + notifikasi
 │           └── reporting/          # Export PDF/Excel/CSV/JSON + Integration API
 ├── packages/
@@ -158,7 +158,6 @@ CREATE TABLE kartu_keluarga (
     id_kk                SERIAL PRIMARY KEY,
     id_pegawai           INT NOT NULL REFERENCES pegawai_ref(id_pegawai) ON DELETE RESTRICT,
     no_kk                CHAR(16) NOT NULL CHECK (no_kk ~ '^[0-9]{16}$'),
-    nama_kepala_keluarga VARCHAR(100) NOT NULL,
     alamat_kk            VARCHAR(180) NOT NULL,
     kelurahan_kecamatan  VARCHAR(100) NOT NULL,
     kota_provinsi        VARCHAR(100) NOT NULL,
@@ -186,12 +185,10 @@ CREATE TABLE data_pasangan (
     status_perkawinan    VARCHAR(20) NOT NULL, -- 'Menikah Aktif' | 'Cerai Hidup' | 'Cerai Mati'
     tanggal_berakhir     DATE,
     status_hidup         status_hidup_enum NOT NULL DEFAULT 'Hidup',
-    berhak_tunj_istri    BOOLEAN NOT NULL DEFAULT FALSE,
     status_verifikasi    VARCHAR(20) NOT NULL DEFAULT 'Draft' -- 'Draft' | 'Perlu Revisi' | 'Terverifikasi' | 'Diarsipkan'
 );
 -- Kunci EC-04: Maksimal hanya 1 istri aktif berhak tunjangan per pegawai
 CREATE UNIQUE INDEX idx_one_eligible_wife_per_pegawai
-    ON data_pasangan (id_pegawai) WHERE berhak_tunj_istri = TRUE;
 
 -- 4. Data Anak (Aktif, Cadangan & Historis — dilarang hard delete)
 CREATE TABLE data_anak (
@@ -210,8 +207,6 @@ CREATE TABLE data_anak (
     status_pernikahan    VARCHAR(20) NOT NULL DEFAULT 'Belum Menikah', -- 'Belum Menikah' | 'Menikah'
     status_pendidikan    VARCHAR(40),
     status_hidup         status_hidup_enum NOT NULL DEFAULT 'Hidup',
-    berhak_tunj_anak     BOOLEAN NOT NULL DEFAULT FALSE,
-    urutan_prioritas     SMALLINT, -- 1, 2 (Berhak); 3+ (Cadangan); NULL (Gugur/Draft)
     status_verifikasi    VARCHAR(20) NOT NULL DEFAULT 'Draft'
 );
 CREATE INDEX idx_data_anak_eval ON data_anak (id_pegawai, status_verifikasi, status_hidup, status_pernikahan, tanggal_lahir);
@@ -261,35 +256,8 @@ CREATE TABLE users_auth (
 
 ### 3.2 Read-Only Views untuk Integrasi Lintas Subsistem
 PostgreSQL menyediakan dua *view* khusus yang diakses melalui role DB *read-only* (`ro_integration`) dan endpoint NestJS:
-1. `v_rekap_kelayakan_tunjangan`: Agregasi per pegawai berisi `nip`, `nama_pegawai`, `jenis_kelamin`, `divisi`, `status_tunj_istri` (`Ya`/`Tidak`/`Pending`), `jumlah_anak_total`, `jumlah_anak_berhak` (maks 2), daftar nomor `anak_ke` yang berhak, ringkasan golongan darah keluarga, dan catatan kelayakan sistem.
-2. `v_master_detail_keluarga`: Daftar datar (*flattened*) seluruh anggota keluarga terverifikasi (pasangan & anak) beserta NIK, No. KK, hubungan, tanggal lahir, golongan darah, dan status hidup.
-
----
-
-## 4. Desain Eligibility Engine & Cron Job
-
-Seluruh logika kelayakan dipusatkan di modul `apps/api/src/modules/eligibility/` dalam bentuk fungsi murni (*pure domain service*) agar deterministik dan mudah diuji otomatis.
-
-### 4.1 Algoritma Evaluasi per Pegawai (Atomik dalam 1 Transaksi DB)
-1. **Cek Pegawai Baru (`RB-04`)**: Jika `status_nikah_awal = 'Belum Terdata'` dan belum ada entri `kartu_keluarga`/`data_pasangan` terverifikasi, tandai status rekap `Pending`.
-2. **Evaluasi Tunjangan Istri (`RB-01`, `EC-01`, `EC-02`, `EC-04`)**:
-   - Jika `pegawai_ref.jenis_kelamin = 'P'`, pastikan seluruh `berhak_tunj_istri = FALSE`.
-   - Jika `jenis_kelamin = 'L'`, hanya pasangan dengan `status_verifikasi = 'Terverifikasi'`, `status_hubungan = 'Istri'`, `status_perkawinan = 'Menikah Aktif'`, dan `status_hidup = 'Hidup'` yang mendapat `berhak_tunj_istri = TRUE` (maksimal 1 baris, dikunci *partial unique index*).
-3. **Evaluasi Usia & Kuota 2 Anak (`RB-02`, `RB-03`, `EC-03`)**:
-   - Hitung usia anak tepat pada tanggal evaluasi (`evaluationDate`): anak gugur syarat jika `evaluationDate > tanggal_lahir + INTERVAL '20 years'` (melewati ulang tahun ke-20), atau `status_pernikahan = 'Menikah'`, atau `status_hidup = 'Wafat'`.
-   - Ambil seluruh anak dengan `status_verifikasi = 'Terverifikasi'` yang memenuhi syarat, urutkan berdasarkan `anak_ke ASC, tanggal_lahir ASC`.
-   - Tetapkan 2 anak pertama sebagai `berhak_tunj_anak = TRUE` dengan `urutan_prioritas = 1` dan `2`.
-   - Tetapkan anak memenuhi syarat berikutnya (ke-3 dst.) sebagai `berhak_tunj_anak = FALSE` dengan `urutan_prioritas = 3, 4, ...` (*Cadangan*).
-   - Tetapkan anak yang gugur syarat sebagai `berhak_tunj_anak = FALSE`, `urutan_prioritas = NULL`.
-4. **Pencatatan Audit Otomatis (`FR-06`)**: Bandingkan status sebelum dan sesudah evaluasi. Setiap perubahan (`AUTO_CUTOFF_20`, `AUTO_PROMOSI`, `CERAI`, `WAFAT`) langsung ditulis ke `riwayat_perubahan_keluarga` dalam transaksi yang sama.
-
-### 4.2 Penjadwalan Cron Job (`@nestjs/schedule`)
-- **Sinkronisasi Induk Pegawai**: Setiap hari pukul `06:00 WIB` (`0 6 * * *`) menarik data `pegawai_ref` dari Sub-Sistem Kepegawaian.
-- **Evaluasi Kelayakan Bulanan**: Setiap tanggal 1 pukul `00:30 WIB` (`30 0 1 * *`) + pemicu manual HRD sebelum cut-off penggajian; menjalankan evaluasi untuk seluruh pegawai aktif.
-- **Peringatan Dini H-90**: Setiap hari pukul `07:00 WIB` (`0 7 * * *`) mendeteksi anak aktif yang akan mencapai usia 20 tahun dalam rentang 1–90 hari ke depan dan memperbarui panel *Early Warning* HRD.
-- **Evaluasi Real-Time (Event-Driven)**: Dipicu langsung setiap kali HRD menekan tombol **Setujui & Verifikasi** pada pengajuan perubahan status.
-
----
+1. `v_master_detail_keluarga`: detail anggota keluarga terverifikasi (pasangan hanya untuk pegawai laki-laki, anak), dengan `nama_kepala_keluarga` = nama pegawai.
+2. `v_data_keluarga_pegawai`: satu baris per pegawai berisi No. KK, nama kepala keluarga, istri aktif, jumlah anak, dan daftar anak (JSONB).
 
 ## 5. Kontrak REST API Utama (NestJS — `/api/v1`)
 
@@ -302,11 +270,11 @@ Dokumentasi interaktif otomatis tersedia di `/api/docs` (OpenAPI 3.0 / Swagger, 
 | **ESS Pegawai** | `PUT /api/v1/ess/kk`, `POST /api/v1/ess/spouse`, `POST /api/v1/ess/children`, `POST /api/v1/ess/events` | `PEGAWAI` | Simpan draft / ajukan perubahan & pelaporan peristiwa |
 | **Dokumen** | `POST /api/v1/documents/upload` | `PEGAWAI`, `HRD` | Unggah scan PDF/JPG terenkripsi ke MinIO |
 | **Dokumen** | `GET /api/v1/documents/:id/preview` | `PEGAWAI` (milik sendiri), `HRD` | *Authenticated stream* untuk tampilan *side-by-side* |
-| **HRD** | `GET /api/v1/hrd/dashboard` | `HRD`, `PIMPINAN` | KPI ringkasan, daftar *Early Warning* H-90, pegawai baru *Pending* |
+| **HRD** | `GET /api/v1/hrd/dashboard` | `HRD`, `PIMPINAN` | KPI ringkasan data keluarga, pegawai baru *Pending* |
 | **HRD** | `GET /api/v1/hrd/verifications`, `POST /api/v1/hrd/verifications/:id/approve`, `POST /api/v1/hrd/verifications/:id/reject` | `HRD` | Antrean & keputusan verifikasi dokumen |
 | **Reporting** | `GET /api/v1/reports/recap`, `GET /api/v1/reports/export?format=xlsx\|pdf\|csv\|json`, `GET /api/v1/reports/audit` | `HRD`, `PIMPINAN` | Filter rekap, ekspor laporan, log audit |
 | **Integrasi** | `POST /api/v1/integration/employees/sync` | `INTEGRATION`, `ADMIN` | Sinkronisasi masuk `pegawai_ref` dari Sub-Sistem Kepegawaian |
-| **Integrasi** | `GET /api/v1/integration/payroll-recap`, `GET /api/v1/integration/family-master` | `INTEGRATION` | Penarikan rekap kelayakan & master detail keluarga oleh Penggajian & subsistem lain |
+| **Integrasi** | `GET /api/v1/integration/family-detail`, `GET /api/v1/integration/family-master` (+ ekspor) | `INTEGRATION` | Penarikan dua output data keluarga oleh Penggajian & subsistem lain |
 
 ---
 

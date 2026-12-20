@@ -21,7 +21,6 @@ const prisma = new PrismaClient();
 async function ensureKartuKeluarga(data: {
   idPegawai: number;
   noKk: string;
-  namaKepalaKeluarga: string;
   alamatKk: string;
   kelurahanKecamatan: string;
   kotaProvinsi: string;
@@ -73,8 +72,8 @@ async function ensureRiwayat(data: {
   idEntitasTerkait: number;
   jenisPeristiwa: string;
   tanggalEfektif: Date;
-  tunjanganSebelum: string;
-  tunjanganSesudah: string;
+  statusSebelum: string;
+  statusSesudah: string;
   keterangan?: string;
   waktuCatat?: Date;
 }) {
@@ -101,8 +100,8 @@ async function ensureRiwayat(data: {
       idEntitasTerkait: data.idEntitasTerkait,
       jenisPeristiwa: data.jenisPeristiwa,
       tanggalEfektif: data.tanggalEfektif,
-      tunjanganSebelum: data.tunjanganSebelum,
-      tunjanganSesudah: data.tunjanganSesudah,
+      statusSebelum: data.statusSebelum,
+      statusSesudah: data.statusSesudah,
       keterangan: data.keterangan,
       waktuCatat,
     },
@@ -112,38 +111,22 @@ async function ensureRiwayat(data: {
 async function main(): Promise<void> {
   const defaultPassword = await argon2.hash('Ptabc@2026!');
 
-  // Akun operasional default (Admin, HRD, Pimpinan)
-  await prisma.userAuth.upsert({
-    where: { username: 'admin' },
-    update: {},
-    create: {
-      username: 'admin',
-      passwordHash: defaultPassword,
-      role: Role.ADMIN,
-    },
-  });
+  for (const [username, role] of [
+    ['admin', Role.ADMIN],
+    ['hrd.personalia', Role.HRD],
+    ['pimpinan', Role.PIMPINAN],
+  ] as const) {
+    await prisma.userAuth.upsert({
+      where: { username },
+      update: {},
+      create: {
+        username,
+        passwordHash: defaultPassword,
+        role,
+      },
+    });
+  }
 
-  await prisma.userAuth.upsert({
-    where: { username: 'hrd.personalia' },
-    update: {},
-    create: {
-      username: 'hrd.personalia',
-      passwordHash: defaultPassword,
-      role: Role.HRD,
-    },
-  });
-
-  await prisma.userAuth.upsert({
-    where: { username: 'pimpinan' },
-    update: {},
-    create: {
-      username: 'pimpinan',
-      passwordHash: defaultPassword,
-      role: Role.PIMPINAN,
-    },
-  });
-
-  // Data dummy 5 skenario referensi PT. ABC (api_contract.md Section 3.1)
   const sampleEmployees = [
     {
       nip: '202104015',
@@ -221,21 +204,56 @@ async function main(): Promise<void> {
 
   const verifiedAt = new Date('2026-11-01T09:00:00+07:00');
 
-  // -------------------------------------------------------------------------
-  // Skenario 1: Budi Santoso (202104015) — L, 1 Istri aktif, 3 anak (P1, P2, Cadangan)
-  // -------------------------------------------------------------------------
+  async function addChild(data: {
+    idPegawai: number;
+    idKk: number;
+    nikAnak: string;
+    namaLengkap: string;
+    jenisKelamin: Gender;
+    anakKe: number;
+    tempatLahir: string;
+    tanggalLahir: Date;
+    golonganDarah: GolonganDarah;
+    statusAnak: StatusAnak;
+    noAktaLahir: string;
+    statusPernikahan?: string;
+    statusPendidikan?: string;
+    statusHidup?: StatusHidup;
+  }) {
+    return prisma.dataAnak.upsert({
+      where: { nikAnak: data.nikAnak },
+      update: {},
+      create: {
+        idPegawai: data.idPegawai,
+        idKk: data.idKk,
+        nikAnak: data.nikAnak,
+        namaLengkap: data.namaLengkap,
+        jenisKelamin: data.jenisKelamin,
+        anakKe: data.anakKe,
+        tempatLahir: data.tempatLahir,
+        tanggalLahir: data.tanggalLahir,
+        golonganDarah: data.golonganDarah,
+        statusAnak: data.statusAnak,
+        noAktaLahir: data.noAktaLahir,
+        statusPernikahan: data.statusPernikahan ?? 'Belum Menikah',
+        statusPendidikan: data.statusPendidikan,
+        statusHidup: data.statusHidup ?? StatusHidup.Hidup,
+        statusVerifikasi: 'Terverifikasi',
+      },
+    });
+  }
+
+  // Skenario 1: Budi Santoso (L) — istri Siti Rahmawati + 3 anak
   const budiId = pegawaiByNip['202104015'].idPegawai;
   const kkBudi = await ensureKartuKeluarga({
     idPegawai: budiId,
     noKk: '1371051203190004',
-    namaKepalaKeluarga: 'Budi Santoso',
     alamatKk: 'Jl. Khatib Sulaiman No. 12',
     kelurahanKecamatan: 'Lolong Belanti, Padang Utara',
     kotaProvinsi: 'Padang, Sumatera Barat',
     tanggalTerbitKk: new Date('2019-07-20'),
     statusAktif: true,
   });
-
   const istriBudi = await prisma.dataPasangan.upsert({
     where: { nikPasangan: '1371055408950002' },
     update: {},
@@ -253,83 +271,51 @@ async function main(): Promise<void> {
       tanggalMenikah: new Date('2019-07-15'),
       statusPerkawinan: 'Menikah Aktif',
       statusHidup: StatusHidup.Hidup,
-      berhakTunjIstri: true,
       statusVerifikasi: 'Terverifikasi',
     },
   });
-
-  const anak1Budi = await prisma.dataAnak.upsert({
-    where: { nikAnak: '1371051003200001' },
-    update: {},
-    create: {
-      idPegawai: budiId,
-      idKk: kkBudi.idKk,
-      nikAnak: '1371051003200001',
-      namaLengkap: 'Fajar Pratama',
-      jenisKelamin: Gender.L,
-      anakKe: 1,
-      tempatLahir: 'Padang',
-      tanggalLahir: new Date('2020-03-10'),
-      golonganDarah: GolonganDarah.A,
-      statusAnak: StatusAnak.Kandung,
-      noAktaLahir: '1371-LU-01032020-0012',
-      statusPernikahan: 'Belum Menikah',
-      statusPendidikan: 'SD',
-      statusHidup: StatusHidup.Hidup,
-      berhakTunjAnak: true,
-      urutanPrioritas: 1,
-      statusVerifikasi: 'Terverifikasi',
-    },
+  const anak1Budi = await addChild({
+    idPegawai: budiId,
+    idKk: kkBudi.idKk,
+    nikAnak: '1371051003200001',
+    namaLengkap: 'Fajar Pratama',
+    jenisKelamin: Gender.L,
+    anakKe: 1,
+    tempatLahir: 'Padang',
+    tanggalLahir: new Date('2020-03-10'),
+    golonganDarah: GolonganDarah.A,
+    statusAnak: StatusAnak.Kandung,
+    noAktaLahir: '1371-LU-01032020-0012',
+    statusPendidikan: 'SD',
   });
-
-  const anak2Budi = await prisma.dataAnak.upsert({
-    where: { nikAnak: '1371052207220003' },
-    update: {},
-    create: {
-      idPegawai: budiId,
-      idKk: kkBudi.idKk,
-      nikAnak: '1371052207220003',
-      namaLengkap: 'Nadia Putri',
-      jenisKelamin: Gender.P,
-      anakKe: 2,
-      tempatLahir: 'Padang',
-      tanggalLahir: new Date('2022-07-22'),
-      golonganDarah: GolonganDarah.B,
-      statusAnak: StatusAnak.Kandung,
-      noAktaLahir: '1371-LU-22072022-0034',
-      statusPernikahan: 'Belum Menikah',
-      statusPendidikan: 'TK',
-      statusHidup: StatusHidup.Hidup,
-      berhakTunjAnak: true,
-      urutanPrioritas: 2,
-      statusVerifikasi: 'Terverifikasi',
-    },
+  const anak2Budi = await addChild({
+    idPegawai: budiId,
+    idKk: kkBudi.idKk,
+    nikAnak: '1371052207220003',
+    namaLengkap: 'Nadia Putri',
+    jenisKelamin: Gender.P,
+    anakKe: 2,
+    tempatLahir: 'Padang',
+    tanggalLahir: new Date('2022-07-22'),
+    golonganDarah: GolonganDarah.B,
+    statusAnak: StatusAnak.Kandung,
+    noAktaLahir: '1371-LU-22072022-0034',
+    statusPendidikan: 'TK',
   });
-
-  const anak3Budi = await prisma.dataAnak.upsert({
-    where: { nikAnak: '1371051509240004' },
-    update: {},
-    create: {
-      idPegawai: budiId,
-      idKk: kkBudi.idKk,
-      nikAnak: '1371051509240004',
-      namaLengkap: 'Rizky Aditya',
-      jenisKelamin: Gender.L,
-      anakKe: 3,
-      tempatLahir: 'Padang',
-      tanggalLahir: new Date('2024-09-15'),
-      golonganDarah: GolonganDarah.O,
-      statusAnak: StatusAnak.Kandung,
-      noAktaLahir: '1371-LU-15092024-0056',
-      statusPernikahan: 'Belum Menikah',
-      statusPendidikan: 'Belum Sekolah',
-      statusHidup: StatusHidup.Hidup,
-      berhakTunjAnak: false,
-      urutanPrioritas: 3,
-      statusVerifikasi: 'Terverifikasi',
-    },
+  const anak3Budi = await addChild({
+    idPegawai: budiId,
+    idKk: kkBudi.idKk,
+    nikAnak: '1371051509240004',
+    namaLengkap: 'Rizky Aditya',
+    jenisKelamin: Gender.L,
+    anakKe: 3,
+    tempatLahir: 'Padang',
+    tanggalLahir: new Date('2024-09-15'),
+    golonganDarah: GolonganDarah.O,
+    statusAnak: StatusAnak.Kandung,
+    noAktaLahir: '1371-LU-15092024-0056',
+    statusPendidikan: 'Belum Sekolah',
   });
-
   await ensureDokumenPendukung({
     idPegawai: budiId,
     jenisDokumen: 'KK',
@@ -352,136 +338,64 @@ async function main(): Promise<void> {
     diverifikasiOleh: 'hrd.personalia',
     tanggalVerifikasi: verifiedAt,
   });
-  await ensureRiwayat({
-    idPegawai: budiId,
-    tipeEntitas: 'PASANGAN',
-    idEntitasTerkait: istriBudi.idPasangan,
-    jenisPeristiwa: 'VERIFIKASI',
-    tanggalEfektif: new Date('2021-04-01'),
-    tunjanganSebelum: 'TIDAK_BERHAK',
-    tunjanganSesudah: 'BERHAK_ISTRI',
-    keterangan: 'Verifikasi awal istri aktif Budi Santoso',
-    waktuCatat: new Date('2021-04-01T02:15:00Z'),
-  });
-  await ensureRiwayat({
-    idPegawai: budiId,
-    tipeEntitas: 'ANAK',
-    idEntitasTerkait: anak1Budi.idAnak,
-    jenisPeristiwa: 'VERIFIKASI',
-    tanggalEfektif: new Date('2021-04-01'),
-    tunjanganSebelum: 'TIDAK_BERHAK',
-    tunjanganSesudah: 'BERHAK_ANAK_1',
-    keterangan: 'Anak ke-1 mendapat prioritas 1',
-    waktuCatat: new Date('2021-04-01T02:16:00Z'),
-  });
-  await ensureRiwayat({
-    idPegawai: budiId,
-    tipeEntitas: 'ANAK',
-    idEntitasTerkait: anak2Budi.idAnak,
-    jenisPeristiwa: 'VERIFIKASI',
-    tanggalEfektif: new Date('2022-07-22'),
-    tunjanganSebelum: 'TIDAK_BERHAK',
-    tunjanganSesudah: 'BERHAK_ANAK_2',
-    keterangan: 'Anak ke-2 mendapat prioritas 2',
-    waktuCatat: new Date('2022-07-22T02:30:00Z'),
-  });
-  await ensureRiwayat({
-    idPegawai: budiId,
-    tipeEntitas: 'ANAK',
-    idEntitasTerkait: anak3Budi.idAnak,
-    jenisPeristiwa: 'VERIFIKASI',
-    tanggalEfektif: new Date('2024-09-15'),
-    tunjanganSebelum: 'TIDAK_BERHAK',
-    tunjanganSesudah: 'CADANGAN',
-    keterangan: 'Anak ke-3 berstatus Cadangan karena kuota 2 anak penuh',
-  });
+  for (const [entitas, id, label] of [
+    ['PASANGAN', istriBudi.idPasangan, 'istri'],
+    ['ANAK', anak1Budi.idAnak, 'anak ke-1'],
+    ['ANAK', anak2Budi.idAnak, 'anak ke-2'],
+    ['ANAK', anak3Budi.idAnak, 'anak ke-3'],
+  ] as const) {
+    await ensureRiwayat({
+      idPegawai: budiId,
+      tipeEntitas: entitas,
+      idEntitasTerkait: id,
+      jenisPeristiwa: 'VERIFIKASI',
+      tanggalEfektif: new Date('2021-04-01'),
+      statusSebelum: 'DRAFT',
+      statusSesudah: 'TERVERIFIKASI',
+      keterangan: `Verifikasi data ${label} Budi Santoso`,
+      waktuCatat: new Date('2021-04-01T02:15:00Z'),
+    });
+  }
 
-  // -------------------------------------------------------------------------
-  // Skenario 2: Rina Kartika (201902088) — P, Cerai Hidup, 2 anak berhak
-  // -------------------------------------------------------------------------
+  // Skenario 2: Rina Kartika (P) — kepala keluarga otomatis, tanpa data suami, 2 anak
   const rinaId = pegawaiByNip['201902088'].idPegawai;
   const kkRina = await ensureKartuKeluarga({
     idPegawai: rinaId,
     noKk: '1371052104190008',
-    namaKepalaKeluarga: 'Rina Kartika',
     alamatKk: 'Jl. Sudirman No. 45',
     kelurahanKecamatan: 'Jati Baru, Padang Timur',
     kotaProvinsi: 'Padang, Sumatera Barat',
     tanggalTerbitKk: new Date('2023-02-15'),
     statusAktif: true,
   });
-
-  const mantanRina = await prisma.dataPasangan.upsert({
-    where: { nikPasangan: '1371051206890001' },
-    update: {},
-    create: {
-      idPegawai: rinaId,
-      idKk: kkRina.idKk,
-      nikPasangan: '1371051206890001',
-      namaLengkap: 'Andri Gunawan',
-      jenisKelamin: Gender.L,
-      tempatTanggalLahir: 'Padang, 12-06-1989',
-      golonganDarah: GolonganDarah.A,
-      pekerjaan: 'Wiraswasta',
-      statusHubungan: HubunganPasangan.Suami,
-      noBukuNikah: '0118/019/V/2017',
-      tanggalMenikah: new Date('2017-05-14'),
-      statusPerkawinan: 'Cerai Hidup',
-      tanggalBerakhir: new Date('2023-01-20'),
-      statusHidup: StatusHidup.Hidup,
-      berhakTunjIstri: false,
-      statusVerifikasi: 'Terverifikasi',
-    },
+  const anak1Rina = await addChild({
+    idPegawai: rinaId,
+    idKk: kkRina.idKk,
+    nikAnak: '1371050101180001',
+    namaLengkap: 'Anak 1 Rina',
+    jenisKelamin: Gender.P,
+    anakKe: 1,
+    tempatLahir: 'Padang',
+    tanggalLahir: new Date('2018-01-01'),
+    golonganDarah: GolonganDarah.A,
+    statusAnak: StatusAnak.Kandung,
+    noAktaLahir: '1371-LU-01012018-0009',
+    statusPendidikan: 'SD',
   });
-
-  const anak1Rina = await prisma.dataAnak.upsert({
-    where: { nikAnak: '1371050101180001' },
-    update: {},
-    create: {
-      idPegawai: rinaId,
-      idKk: kkRina.idKk,
-      nikAnak: '1371050101180001',
-      namaLengkap: 'Anak 1 Rina',
-      jenisKelamin: Gender.P,
-      anakKe: 1,
-      tempatLahir: 'Padang',
-      tanggalLahir: new Date('2018-01-01'),
-      golonganDarah: GolonganDarah.A,
-      statusAnak: StatusAnak.Kandung,
-      noAktaLahir: '1371-LU-01012018-0009',
-      statusPernikahan: 'Belum Menikah',
-      statusPendidikan: 'SD',
-      statusHidup: StatusHidup.Hidup,
-      berhakTunjAnak: true,
-      urutanPrioritas: 1,
-      statusVerifikasi: 'Terverifikasi',
-    },
+  const anak2Rina = await addChild({
+    idPegawai: rinaId,
+    idKk: kkRina.idKk,
+    nikAnak: '1371050505200002',
+    namaLengkap: 'Anak 2 Rina',
+    jenisKelamin: Gender.L,
+    anakKe: 2,
+    tempatLahir: 'Padang',
+    tanggalLahir: new Date('2020-05-05'),
+    golonganDarah: GolonganDarah.AB,
+    statusAnak: StatusAnak.Kandung,
+    noAktaLahir: '1371-LU-05052020-0018',
+    statusPendidikan: 'SD',
   });
-
-  const anak2Rina = await prisma.dataAnak.upsert({
-    where: { nikAnak: '1371050505200002' },
-    update: {},
-    create: {
-      idPegawai: rinaId,
-      idKk: kkRina.idKk,
-      nikAnak: '1371050505200002',
-      namaLengkap: 'Anak 2 Rina',
-      jenisKelamin: Gender.L,
-      anakKe: 2,
-      tempatLahir: 'Padang',
-      tanggalLahir: new Date('2020-05-05'),
-      golonganDarah: GolonganDarah.AB,
-      statusAnak: StatusAnak.Kandung,
-      noAktaLahir: '1371-LU-05052020-0018',
-      statusPernikahan: 'Belum Menikah',
-      statusPendidikan: 'SD',
-      statusHidup: StatusHidup.Hidup,
-      berhakTunjAnak: true,
-      urutanPrioritas: 2,
-      statusVerifikasi: 'Terverifikasi',
-    },
-  });
-
   await ensureDokumenPendukung({
     idPegawai: rinaId,
     jenisDokumen: 'AKTA_CERAI',
@@ -493,55 +407,34 @@ async function main(): Promise<void> {
     diverifikasiOleh: 'hrd.personalia',
     tanggalVerifikasi: verifiedAt,
   });
-  await ensureRiwayat({
-    idPegawai: rinaId,
-    tipeEntitas: 'PASANGAN',
-    idEntitasTerkait: mantanRina.idPasangan,
-    jenisPeristiwa: 'CERAI',
-    tanggalEfektif: new Date('2023-01-20'),
-    tunjanganSebelum: 'TIDAK_BERHAK',
-    tunjanganSesudah: 'TIDAK_BERHAK',
-    keterangan: 'Pegawai wanita; status perkawinan diperbarui menjadi Cerai Hidup',
-    waktuCatat: new Date('2023-01-20T03:00:00Z'),
-  });
-  await ensureRiwayat({
-    idPegawai: rinaId,
-    tipeEntitas: 'ANAK',
-    idEntitasTerkait: anak1Rina.idAnak,
-    jenisPeristiwa: 'VERIFIKASI',
-    tanggalEfektif: new Date('2023-02-15'),
-    tunjanganSebelum: 'TIDAK_BERHAK',
-    tunjanganSesudah: 'BERHAK_ANAK_1',
-    keterangan: 'Hak asuh sah tercatat; anak ke-1 berhak prioritas 1',
-    waktuCatat: new Date('2023-02-15T02:10:00Z'),
-  });
-  await ensureRiwayat({
-    idPegawai: rinaId,
-    tipeEntitas: 'ANAK',
-    idEntitasTerkait: anak2Rina.idAnak,
-    jenisPeristiwa: 'VERIFIKASI',
-    tanggalEfektif: new Date('2023-02-15'),
-    tunjanganSebelum: 'TIDAK_BERHAK',
-    tunjanganSesudah: 'BERHAK_ANAK_2',
-    keterangan: 'Hak asuh sah tercatat; anak ke-2 berhak prioritas 2',
-    waktuCatat: new Date('2023-02-15T02:11:00Z'),
-  });
+  for (const [id, label] of [
+    [anak1Rina.idAnak, 'anak ke-1'],
+    [anak2Rina.idAnak, 'anak ke-2'],
+  ] as const) {
+    await ensureRiwayat({
+      idPegawai: rinaId,
+      tipeEntitas: 'ANAK',
+      idEntitasTerkait: id,
+      jenisPeristiwa: 'VERIFIKASI',
+      tanggalEfektif: new Date('2023-02-15'),
+      statusSebelum: 'DRAFT',
+      statusSesudah: 'TERVERIFIKASI',
+      keterangan: `Verifikasi data ${label} Rina Kartika`,
+      waktuCatat: new Date('2023-02-15T02:10:00Z'),
+    });
+  }
 
-  // -------------------------------------------------------------------------
-  // Skenario 3: Hendra Wijaya (201507102) — L, Cerai Mati/Wafat, Anak 1 >20th Gugur, Anak 2 P1
-  // -------------------------------------------------------------------------
+  // Skenario 3: Hendra Wijaya (L) — istri wafat, 2 anak
   const hendraId = pegawaiByNip['201507102'].idPegawai;
   const kkHendra = await ensureKartuKeluarga({
     idPegawai: hendraId,
     noKk: '1371050809150002',
-    namaKepalaKeluarga: 'Hendra Wijaya',
     alamatKk: 'Jl. Bypass KM 10 No. 88',
     kelurahanKecamatan: 'Kalumbuk, Kuranji',
     kotaProvinsi: 'Padang, Sumatera Barat',
     tanggalTerbitKk: new Date('2022-06-10'),
     statusAktif: true,
   });
-
   const istriHendra = await prisma.dataPasangan.upsert({
     where: { nikPasangan: '1371054903860003' },
     update: {},
@@ -560,59 +453,37 @@ async function main(): Promise<void> {
       statusPerkawinan: 'Cerai Mati',
       tanggalBerakhir: new Date('2022-05-01'),
       statusHidup: StatusHidup.Wafat,
-      berhakTunjIstri: false,
       statusVerifikasi: 'Terverifikasi',
     },
   });
-
-  const anak1Hendra = await prisma.dataAnak.upsert({
-    where: { nikAnak: '1371050302060001' },
-    update: {},
-    create: {
-      idPegawai: hendraId,
-      idKk: kkHendra.idKk,
-      nikAnak: '1371050302060001',
-      namaLengkap: 'Anak 1 Hendra',
-      jenisKelamin: Gender.L,
-      anakKe: 1,
-      tempatLahir: 'Padang',
-      tanggalLahir: new Date('2006-02-03'),
-      golonganDarah: GolonganDarah.B,
-      statusAnak: StatusAnak.Kandung,
-      noAktaLahir: '1371-LU-03022006-0004',
-      statusPernikahan: 'Belum Menikah',
-      statusPendidikan: 'Kuliah',
-      statusHidup: StatusHidup.Hidup,
-      berhakTunjAnak: false,
-      urutanPrioritas: null,
-      statusVerifikasi: 'Terverifikasi',
-    },
+  const anak1Hendra = await addChild({
+    idPegawai: hendraId,
+    idKk: kkHendra.idKk,
+    nikAnak: '1371050302060001',
+    namaLengkap: 'Anak 1 Hendra',
+    jenisKelamin: Gender.L,
+    anakKe: 1,
+    tempatLahir: 'Padang',
+    tanggalLahir: new Date('2006-02-03'),
+    golonganDarah: GolonganDarah.B,
+    statusAnak: StatusAnak.Kandung,
+    noAktaLahir: '1371-LU-03022006-0004',
+    statusPendidikan: 'Kuliah',
   });
-
-  const anak2Hendra = await prisma.dataAnak.upsert({
-    where: { nikAnak: '1371051109120002' },
-    update: {},
-    create: {
-      idPegawai: hendraId,
-      idKk: kkHendra.idKk,
-      nikAnak: '1371051109120002',
-      namaLengkap: 'Anak 2 Hendra',
-      jenisKelamin: Gender.P,
-      anakKe: 2,
-      tempatLahir: 'Padang',
-      tanggalLahir: new Date('2012-09-11'),
-      golonganDarah: GolonganDarah.O,
-      statusAnak: StatusAnak.Kandung,
-      noAktaLahir: '1371-LU-11092012-0019',
-      statusPernikahan: 'Belum Menikah',
-      statusPendidikan: 'SMP',
-      statusHidup: StatusHidup.Hidup,
-      berhakTunjAnak: true,
-      urutanPrioritas: 1,
-      statusVerifikasi: 'Terverifikasi',
-    },
+  const anak2Hendra = await addChild({
+    idPegawai: hendraId,
+    idKk: kkHendra.idKk,
+    nikAnak: '1371051109120002',
+    namaLengkap: 'Anak 2 Hendra',
+    jenisKelamin: Gender.P,
+    anakKe: 2,
+    tempatLahir: 'Padang',
+    tanggalLahir: new Date('2012-09-11'),
+    golonganDarah: GolonganDarah.O,
+    statusAnak: StatusAnak.Kandung,
+    noAktaLahir: '1371-LU-11092012-0019',
+    statusPendidikan: 'SMP',
   });
-
   await ensureDokumenPendukung({
     idPegawai: hendraId,
     jenisDokumen: 'AKTA_KEMATIAN',
@@ -630,8 +501,8 @@ async function main(): Promise<void> {
     idEntitasTerkait: istriHendra.idPasangan,
     jenisPeristiwa: 'WAFAT',
     tanggalEfektif: new Date('2022-05-01'),
-    tunjanganSebelum: 'BERHAK_ISTRI',
-    tunjanganSesudah: 'TIDAK_BERHAK',
+    statusSebelum: 'Hidup/Menikah Aktif',
+    statusSesudah: 'Wafat/Cerai Mati',
     keterangan: 'Istri wafat; data diarsipkan tanpa hard delete',
     waktuCatat: new Date('2022-05-05T03:00:00Z'),
   });
@@ -639,40 +510,36 @@ async function main(): Promise<void> {
     idPegawai: hendraId,
     tipeEntitas: 'ANAK',
     idEntitasTerkait: anak1Hendra.idAnak,
-    jenisPeristiwa: 'AUTO_CUTOFF_20',
-    tanggalEfektif: new Date('2026-02-04'),
-    tunjanganSebelum: 'BERHAK_ANAK_1',
-    tunjanganSesudah: 'GUGUR',
-    keterangan: 'Anak ke-1 melewati batas usia 20 tahun',
-    waktuCatat: new Date('2026-02-04T17:01:00Z'),
+    jenisPeristiwa: 'VERIFIKASI',
+    tanggalEfektif: new Date('2022-06-10'),
+    statusSebelum: 'DRAFT',
+    statusSesudah: 'TERVERIFIKASI',
+    keterangan: 'Verifikasi data anak ke-1 Hendra Wijaya',
+    waktuCatat: new Date('2022-06-10T02:10:00Z'),
   });
   await ensureRiwayat({
     idPegawai: hendraId,
     tipeEntitas: 'ANAK',
     idEntitasTerkait: anak2Hendra.idAnak,
-    jenisPeristiwa: 'AUTO_PROMOSI',
-    tanggalEfektif: new Date('2026-02-04'),
-    tunjanganSebelum: 'BERHAK_ANAK_2',
-    tunjanganSesudah: 'BERHAK_ANAK_1',
-    keterangan: 'Anak ke-2 naik menjadi prioritas 1 setelah Anak ke-1 gugur usia',
-    waktuCatat: new Date('2026-02-04T17:02:00Z'),
+    jenisPeristiwa: 'VERIFIKASI',
+    tanggalEfektif: new Date('2022-06-10'),
+    statusSebelum: 'DRAFT',
+    statusSesudah: 'TERVERIFIKASI',
+    keterangan: 'Verifikasi data anak ke-2 Hendra Wijaya',
+    waktuCatat: new Date('2022-06-10T02:11:00Z'),
   });
 
-  // -------------------------------------------------------------------------
-  // Skenario 4: Dedi Pratama (202401009) — L, 1 Istri aktif, Anak 1 Menikah -> Anak 2 P1, Anak 3 P2 Auto-Promosi
-  // -------------------------------------------------------------------------
+  // Skenario 4: Dedi Pratama (L) — istri aktif + 3 anak (anak ke-1 menikah)
   const dediId = pegawaiByNip['202401009'].idPegawai;
   const kkDedi = await ensureKartuKeluarga({
     idPegawai: dediId,
     noKk: '1371051708120009',
-    namaKepalaKeluarga: 'Dedi Pratama',
     alamatKk: 'Jl. Adinegoro No. 33',
     kelurahanKecamatan: 'Lubuk Buaya, Koto Tangah',
     kotaProvinsi: 'Padang, Sumatera Barat',
     tanggalTerbitKk: new Date('2020-01-15'),
     statusAktif: true,
   });
-
   const istriDedi = await prisma.dataPasangan.upsert({
     where: { nikPasangan: '1371056111900005' },
     update: {},
@@ -690,83 +557,52 @@ async function main(): Promise<void> {
       tanggalMenikah: new Date('2010-06-20'),
       statusPerkawinan: 'Menikah Aktif',
       statusHidup: StatusHidup.Hidup,
-      berhakTunjIstri: true,
       statusVerifikasi: 'Terverifikasi',
     },
   });
-
-  const anak1Dedi = await prisma.dataAnak.upsert({
-    where: { nikAnak: '1371050805110001' },
-    update: {},
-    create: {
-      idPegawai: dediId,
-      idKk: kkDedi.idKk,
-      nikAnak: '1371050805110001',
-      namaLengkap: 'Anak 1 Dedi',
-      jenisKelamin: Gender.P,
-      anakKe: 1,
-      tempatLahir: 'Padang',
-      tanggalLahir: new Date('2011-05-08'),
-      golonganDarah: GolonganDarah.AB,
-      statusAnak: StatusAnak.Kandung,
-      noAktaLahir: '1371-LU-08052011-0007',
-      statusPernikahan: 'Menikah',
-      statusPendidikan: 'SMA',
-      statusHidup: StatusHidup.Hidup,
-      berhakTunjAnak: false,
-      urutanPrioritas: null,
-      statusVerifikasi: 'Terverifikasi',
-    },
+  await addChild({
+    idPegawai: dediId,
+    idKk: kkDedi.idKk,
+    nikAnak: '1371050805110001',
+    namaLengkap: 'Anak 1 Dedi',
+    jenisKelamin: Gender.P,
+    anakKe: 1,
+    tempatLahir: 'Padang',
+    tanggalLahir: new Date('2011-05-08'),
+    golonganDarah: GolonganDarah.AB,
+    statusAnak: StatusAnak.Kandung,
+    noAktaLahir: '1371-LU-08052011-0007',
+    statusPernikahan: 'Menikah',
+    statusPendidikan: 'SMA',
   });
-
-  const anak2Dedi = await prisma.dataAnak.upsert({
-    where: { nikAnak: '1371051404150002' },
-    update: {},
-    create: {
-      idPegawai: dediId,
-      idKk: kkDedi.idKk,
-      nikAnak: '1371051404150002',
-      namaLengkap: 'Anak 2 Dedi',
-      jenisKelamin: Gender.L,
-      anakKe: 2,
-      tempatLahir: 'Padang',
-      tanggalLahir: new Date('2015-04-14'),
-      golonganDarah: GolonganDarah.O,
-      statusAnak: StatusAnak.Kandung,
-      noAktaLahir: '1371-LU-14042015-0021',
-      statusPernikahan: 'Belum Menikah',
-      statusPendidikan: 'SD',
-      statusHidup: StatusHidup.Hidup,
-      berhakTunjAnak: true,
-      urutanPrioritas: 1,
-      statusVerifikasi: 'Terverifikasi',
-    },
+  await addChild({
+    idPegawai: dediId,
+    idKk: kkDedi.idKk,
+    nikAnak: '1371051404150002',
+    namaLengkap: 'Anak 2 Dedi',
+    jenisKelamin: Gender.L,
+    anakKe: 2,
+    tempatLahir: 'Padang',
+    tanggalLahir: new Date('2015-04-14'),
+    golonganDarah: GolonganDarah.O,
+    statusAnak: StatusAnak.Kandung,
+    noAktaLahir: '1371-LU-14042015-0021',
+    statusPendidikan: 'SD',
   });
-
-  const anak3Dedi = await prisma.dataAnak.upsert({
-    where: { nikAnak: '1371051908190003' },
-    update: {},
-    create: {
-      idPegawai: dediId,
-      idKk: kkDedi.idKk,
-      nikAnak: '1371051908190003',
-      namaLengkap: 'Anak 3 Dedi',
-      jenisKelamin: Gender.L,
-      anakKe: 3,
-      tempatLahir: 'Padang',
-      tanggalLahir: new Date('2019-08-19'),
-      golonganDarah: GolonganDarah.A,
-      statusAnak: StatusAnak.Kandung,
-      noAktaLahir: '1371-LU-19082019-0045',
-      statusPernikahan: 'Belum Menikah',
-      statusPendidikan: 'SD',
-      statusHidup: StatusHidup.Hidup,
-      berhakTunjAnak: true,
-      urutanPrioritas: 2,
-      statusVerifikasi: 'Terverifikasi',
-    },
+  await addChild({
+    idPegawai: dediId,
+    idKk: kkDedi.idKk,
+    nikAnak: '1371051908190003',
+    namaLengkap: 'Anak 3 Dedi',
+    jenisKelamin: Gender.L,
+    anakKe: 3,
+    tempatLahir: 'Padang',
+    tanggalLahir: new Date('2019-08-19'),
+    golonganDarah: GolonganDarah.A,
+    statusAnak: StatusAnak.Kandung,
+    noAktaLahir: '1371-LU-19082019-0045',
+    statusPendidikan: 'SD',
   });
-
   await ensureDokumenPendukung({
     idPegawai: dediId,
     jenisDokumen: 'KK',
@@ -784,50 +620,13 @@ async function main(): Promise<void> {
     idEntitasTerkait: istriDedi.idPasangan,
     jenisPeristiwa: 'VERIFIKASI',
     tanggalEfektif: new Date('2024-01-10'),
-    tunjanganSebelum: 'TIDAK_BERHAK',
-    tunjanganSesudah: 'BERHAK_ISTRI',
-    keterangan: 'Verifikasi awal istri aktif Dedi Pratama',
+    statusSebelum: 'DRAFT',
+    statusSesudah: 'TERVERIFIKASI',
+    keterangan: 'Verifikasi data istri Dedi Pratama',
     waktuCatat: new Date('2024-01-10T02:20:00Z'),
   });
-  await ensureRiwayat({
-    idPegawai: dediId,
-    tipeEntitas: 'ANAK',
-    idEntitasTerkait: anak1Dedi.idAnak,
-    jenisPeristiwa: 'MENIKAH',
-    tanggalEfektif: new Date('2026-10-15'),
-    tunjanganSebelum: 'BERHAK_ANAK_1',
-    tunjanganSesudah: 'GUGUR',
-    keterangan: 'Anak ke-1 menikah sehingga gugur dari tunjangan anak',
-    waktuCatat: new Date('2026-10-15T02:00:00Z'),
-  });
-  await ensureRiwayat({
-    idPegawai: dediId,
-    tipeEntitas: 'ANAK',
-    idEntitasTerkait: anak2Dedi.idAnak,
-    jenisPeristiwa: 'AUTO_PROMOSI',
-    tanggalEfektif: new Date('2026-10-15'),
-    tunjanganSebelum: 'BERHAK_ANAK_2',
-    tunjanganSesudah: 'BERHAK_ANAK_1',
-    keterangan: 'Anak ke-2 naik menjadi prioritas 1',
-    waktuCatat: new Date('2026-10-15T02:01:00Z'),
-  });
-  await ensureRiwayat({
-    idPegawai: dediId,
-    tipeEntitas: 'ANAK',
-    idEntitasTerkait: anak3Dedi.idAnak,
-    jenisPeristiwa: 'AUTO_PROMOSI',
-    tanggalEfektif: new Date('2026-10-15'),
-    tunjanganSebelum: 'CADANGAN',
-    tunjanganSesudah: 'BERHAK_ANAK_2',
-    keterangan: 'Anak ke-3 otomatis promosi dari Cadangan ke prioritas 2',
-    waktuCatat: new Date('2026-10-15T02:02:00Z'),
-  });
 
-  // -------------------------------------------------------------------------
-  // Skenario 5: Andi Saputra (202610044) — L, Belum Terdata -> Pending
-  // Tidak memiliki KK, DataPasangan, maupun DataAnak agar status = Pending
-  // -------------------------------------------------------------------------
-
+  // Skenario 5: Andi Saputra (L) — belum lengkap (tanpa KK/pasangan/anak)
   console.log('Seed data dummy 5 skenario PT. ABC berhasil dijalankan.');
 }
 

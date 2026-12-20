@@ -58,11 +58,9 @@ function humanizeCode(raw: string): string {
 const PERISTIWA_META: Record<string, { label: string; tone: UiBadgeTone }> = {
   VERIFIKASI: { label: 'Verifikasi HRD', tone: 'success' },
   VERIFIKASI_AWAL: { label: 'Verifikasi Awal', tone: 'success' },
-  AUTO_PROMOSI: { label: 'Promosi Prioritas', tone: 'info' },
   LAHIR: { label: 'Kelahiran Anak', tone: 'info' },
   MENIKAH: { label: 'Pernikahan', tone: 'warning' },
   ANAK_MENIKAH: { label: 'Anak Menikah', tone: 'danger' },
-  AUTO_CUTOFF_20: { label: 'Batas Usia > 20 Th', tone: 'danger' },
   WAFAT: { label: 'Meninggal Dunia', tone: 'danger' },
   CERAI: { label: 'Perceraian', tone: 'danger' },
   CERAI_HIDUP: { label: 'Perceraian', tone: 'danger' },
@@ -100,30 +98,27 @@ export function formatTipeEntitasLabel(
     : baseLabel;
 }
 
-const TUNJANGAN_STATUS_META: Record<string, { label: string; tone: UiBadgeTone }> = {
-  BERHAK: { label: 'Berhak', tone: 'success' },
-  BERHAK_ISTRI: { label: 'Berhak (Istri)', tone: 'success' },
-  BERHAK_P1: { label: 'Berhak · Prioritas 1', tone: 'success' },
-  BERHAK_ANAK_1: { label: 'Berhak · Prioritas 1', tone: 'success' },
-  BERHAK_P2: { label: 'Berhak · Prioritas 2', tone: 'success' },
-  BERHAK_ANAK_2: { label: 'Berhak · Prioritas 2', tone: 'success' },
-  CADANGAN: { label: 'Cadangan', tone: 'info' },
-  PENDING: { label: 'Menunggu Verifikasi', tone: 'warning' },
-  MENUNGGU_VERIFIKASI: { label: 'Menunggu Verifikasi', tone: 'warning' },
-  TIDAK_BERHAK: { label: 'Tidak Berhak', tone: 'neutral' },
-  GUGUR: { label: 'Gugur', tone: 'danger' },
+const STATUS_META: Record<string, { label: string; tone: UiBadgeTone }> = {
+  DRAFT: { label: 'Draft', tone: 'neutral' },
+  PERLU_REVISI: { label: 'Perlu Revisi', tone: 'warning' },
+  TERVERIFIKASI: { label: 'Terverifikasi', tone: 'success' },
+  DIARSIPKAN: { label: 'Diarsipkan', tone: 'neutral' },
+  MENUNGGU: { label: 'Menunggu Verifikasi', tone: 'warning' },
+  DISETUJUI: { label: 'Disetujui', tone: 'success' },
+  DITOLAK: { label: 'Ditolak', tone: 'danger' },
+  DITERAPKAN: { label: 'Diterapkan', tone: 'success' },
 };
 
-export function formatTunjanganStatusLabel(status: string | null | undefined): string {
+export function formatStatusLabel(status: string | null | undefined): string {
   if (!status) return '-';
   const normalized = status.trim().toUpperCase();
-  return TUNJANGAN_STATUS_META[normalized]?.label ?? humanizeCode(normalized);
+  return STATUS_META[normalized]?.label ?? humanizeCode(normalized);
 }
 
-export function getTunjanganStatusTone(status: string | null | undefined): UiBadgeTone {
+export function getStatusTone(status: string | null | undefined): UiBadgeTone {
   if (!status) return 'neutral';
   const normalized = status.trim().toUpperCase();
-  return TUNJANGAN_STATUS_META[normalized]?.tone ?? 'neutral';
+  return STATUS_META[normalized]?.tone ?? 'neutral';
 }
 
 const DOCUMENT_TYPE_LABELS: Record<string, string> = {

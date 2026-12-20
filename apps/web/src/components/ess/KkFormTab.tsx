@@ -11,13 +11,13 @@ import { EssKartuKeluarga } from './types';
 
 interface KkFormTabProps {
   activeKk: EssKartuKeluarga | null;
+  namaPegawai: string;
   onSuccess: () => Promise<void>;
 }
 
-export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
+export function KkFormTab({ activeKk, namaPegawai, onSuccess }: KkFormTabProps) {
   const { showToast } = useToast();
   const [noKk, setNoKk] = useState('');
-  const [namaKepalaKeluarga, setNamaKepalaKeluarga] = useState('');
   const [alamatKk, setAlamatKk] = useState('');
   const [kelurahanKecamatan, setKelurahanKecamatan] = useState('');
   const [kotaProvinsi, setKotaProvinsi] = useState('');
@@ -30,7 +30,6 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
   useEffect(() => {
     if (activeKk) {
       setNoKk(activeKk.noKk);
-      setNamaKepalaKeluarga(activeKk.namaKepalaKeluarga);
       setAlamatKk(activeKk.alamatKk);
       setKelurahanKecamatan(activeKk.kelurahanKecamatan);
       setKotaProvinsi(activeKk.kotaProvinsi);
@@ -57,7 +56,6 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
         method: 'PUT',
         body: JSON.stringify({
           no_kk: trimmedNoKk,
-          nama_kepala_keluarga: namaKepalaKeluarga.trim(),
           alamat_kk: alamatKk.trim(),
           kelurahan_kecamatan: kelurahanKecamatan.trim(),
           kota_provinsi: kotaProvinsi.trim(),
@@ -138,18 +136,18 @@ export function KkFormTab({ activeKk, onSuccess }: KkFormTabProps) {
 
         <div>
           <label htmlFor="kk-kepala" className="block text-[12px] font-medium text-[#374151]">
-            Nama Kepala Keluarga <span className="text-[#991B1B]">*</span>
+            Nama Kepala Keluarga (Otomatis)
           </label>
           <input
             id="kk-kepala"
             type="text"
-            required
-            maxLength={100}
-            value={namaKepalaKeluarga}
-            onChange={(e) => setNamaKepalaKeluarga(e.target.value)}
-            placeholder="Sesuai Kartu Keluarga"
-            className="mt-1.5 block min-h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 py-2 text-[13px] text-[#111827] placeholder-[#6B7280] focus:border-[#111827] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#111827]"
+            readOnly
+            value={activeKk?.namaKepalaKeluarga ?? namaPegawai}
+            className="mt-1.5 block min-h-11 w-full cursor-not-allowed rounded-lg border border-[#E5E7EB] bg-[#F9FAFB] px-3 py-2 text-[13px] text-[#374151]"
           />
+          <p className="mt-1 text-[11.5px] text-[#6B7280]">
+            Kepala keluarga otomatis tercatat atas nama pegawai ({namaPegawai}).
+          </p>
         </div>
 
         <div className="sm:col-span-2">

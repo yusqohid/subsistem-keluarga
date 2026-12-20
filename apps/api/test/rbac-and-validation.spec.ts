@@ -230,7 +230,6 @@ describe('RBAC, Security Hardening, ValidationPipe, and ServiceTokenGuard (Integ
       },
       body: JSON.stringify({
         no_kk: '123',
-        nama_kepala_keluarga: 'Budi Santoso',
         alamat_kk: 'Jl. Khatib Sulaiman No. 12',
         kelurahan_kecamatan: 'Padang Utara',
         kota_provinsi: 'Padang, Sumatera Barat',
@@ -260,7 +259,6 @@ describe('RBAC, Security Hardening, ValidationPipe, and ServiceTokenGuard (Integ
       },
       body: JSON.stringify({
         no_kk: '1371051203190004',
-        nama_kepala_keluarga: 'Budi Santoso',
         alamat_kk: 'Jl. Khatib Sulaiman No. 12',
         kelurahan_kecamatan: 'Padang Utara',
         kota_provinsi: 'Padang, Sumatera Barat',
@@ -367,11 +365,11 @@ describe('RBAC, Security Hardening, ValidationPipe, and ServiceTokenGuard (Integ
     putSpy.mockRestore();
   });
 
-  it('ServiceTokenGuard returns 401 without token on GET /api/v1/integration/payroll-recap and /integration/health', async () => {
-    const recapRes = await fetch(`${baseUrl}/api/v1/integration/payroll-recap?periode=2026-11`, {
+  it('ServiceTokenGuard returns 401 without token on GET /api/v1/integration/family-master and /integration/health', async () => {
+    const masterRes = await fetch(`${baseUrl}/api/v1/integration/family-master`, {
       method: 'GET',
     });
-    expect(recapRes.status).toBe(401);
+    expect(masterRes.status).toBe(401);
 
     // P1-9: integration/health tidak lagi terbuka tanpa autentikasi
     const healthRes = await fetch(`${baseUrl}/api/v1/integration/health`, {
@@ -380,8 +378,8 @@ describe('RBAC, Security Hardening, ValidationPipe, and ServiceTokenGuard (Integ
     expect(healthRes.status).toBe(401);
   });
 
-  it('ServiceTokenGuard returns 403 when kepegawaian calls GET /api/v1/integration/payroll-recap', async () => {
-    const response = await fetch(`${baseUrl}/api/v1/integration/payroll-recap?periode=2026-11`, {
+  it('ServiceTokenGuard returns 403 when kepegawaian calls GET /api/v1/integration/family-master', async () => {
+    const response = await fetch(`${baseUrl}/api/v1/integration/family-master`, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${STRONG_KEPEGAWAIAN_TOKEN}`,
@@ -395,17 +393,17 @@ describe('RBAC, Security Hardening, ValidationPipe, and ServiceTokenGuard (Integ
     expect(body.statusCode).toBe(403);
   });
 
-  it('P0-4: GET /api/v1/integration/payroll-recap menolak request tanpa periode valid (400) dan mengembalikan 200 dengan periode valid', async () => {
-    const missingPeriodeRes = await fetch(`${baseUrl}/api/v1/integration/payroll-recap`, {
+  it('GET /api/v1/integration/family-detail menolak request tanpa nip (400) dan family-master mengembalikan 200', async () => {
+    const missingNipRes = await fetch(`${baseUrl}/api/v1/integration/family-detail`, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${STRONG_PENGGAJIAN_TOKEN}`,
         'X-Subsystem-Client': 'penggajian',
       },
     });
-    expect(missingPeriodeRes.status).toBe(400);
+    expect(missingNipRes.status).toBe(400);
 
-    const response = await fetch(`${baseUrl}/api/v1/integration/payroll-recap?periode=2026-11`, {
+    const response = await fetch(`${baseUrl}/api/v1/integration/family-master`, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${STRONG_PENGGAJIAN_TOKEN}`,
@@ -416,12 +414,10 @@ describe('RBAC, Security Hardening, ValidationPipe, and ServiceTokenGuard (Integ
     expect(response.status).toBe(200);
     const body = (await response.json()) as {
       status: string;
-      periode: string;
       data: unknown[];
       pagination: { total_records: number };
     };
     expect(body.status).toBe('success');
-    expect(body.periode).toBe('2026-11');
     expect(Array.isArray(body.data)).toBe(true);
     expect(body.pagination.total_records).toBe(0);
   });

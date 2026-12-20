@@ -21,7 +21,7 @@ interface IntegrationRequest extends Request {
   user?: JwtPayload & { subsystemClient?: string };
 }
 
-const READ_ONLY_INTEGRATION_PATHS = ['/payroll-recap', '/family-master', '/health'];
+const READ_ONLY_INTEGRATION_PATHS = ['/family-master', '/family-detail', '/health'];
 
 function safeTokenEquals(provided: string, expected: string): boolean {
   const a = Buffer.from(provided, 'utf8');

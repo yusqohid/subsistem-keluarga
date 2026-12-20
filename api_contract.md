@@ -26,7 +26,7 @@ Content-Type: application/json
 
 - Setiap subsistem memiliki _service token_ terpisah dengan hak akses minimal (_least privilege_):
   - `kepegawaian`: hanya diizinkan mengakses endpoint sinkronisasi pegawai (`POST /employees/sync`, `GET /employees/pending`).
-  - `penggajian` & subsistem lain: hanya diizinkan mengakses endpoint _read-only_ (`GET /payroll-recap`, `GET /family-master`).
+  - `penggajian` & subsistem lain: hanya diizinkan mengakses endpoint _read-only_ (`GET /family-detail`, `GET /family-master`, dan endpoint ekspornya).
 - Akses tanpa token valid mengembalikan `401 Unauthorized`; akses di luar kewenangan subsistem mengembalikan `403 Forbidden`.
 
 ---
@@ -130,214 +130,104 @@ Digunakan oleh Sub-Sistem Kepegawaian atau HRD untuk memantau pegawai yang masih
 
 ## 3. Integrasi Hilir: Sub-Sistem Keluarga $\rightarrow$ Penggajian & Subsistem Lain
 
-### 3.1 Rekap Kelayakan Tunjangan (Untuk Sub-Sistem Penggajian / Payroll Engine)
-
-Menyediakan status final kelayakan tunjangan istri dan kuota maksimal 2 anak yang sudah terverifikasi dan dievaluasi oleh _Eligibility Engine_. **Endpoint ini tidak mengembalikan nominal rupiah gaji.**
-
-- **Method & Path**: `GET /api/v1/integration/payroll-recap`
-- **Akses**: `penggajian`, `ADMIN`
+### 3.1 Detail Keluarga Per Pegawai (Output 1)
+Menyediakan data keluarga satu pegawai: identitas pegawai, Kartu Keluarga, data istri (khusus pegawai laki-laki), dan seluruh anak terverifikasi. **Tidak ada kalkulasi kelayakan tunjangan.** Kepala keluarga selalu bernilai `nama_pegawai`; pegawai perempuan tidak memiliki data pasangan/suami.
+- **Method & Path**: `GET /api/v1/integration/family-detail?nip=202104015`
+- **Akses**: `penggajian`, subsistem internal terotorisasi, `ADMIN`
 - **Query Parameters**:
-  - `periode` (wajib): Format `YYYY-MM`, misal `2026-11`. Permintaan tanpa `periode` atau format tidak sesuai mengembalikan `400 Bad Request` dengan `details: [{ "field": "periode", "issue": "..." }]`.
-  - `divisi` (opsional): Filter per divisi
-  - `nip` (opsional): Filter satu pegawai tertentu
-  - `page` (opsional, default `1`), `limit` (opsional, default `100`, maks `500`)
-
-#### Response (`200 OK`) — Mencakup 5 Skenario Referensi PT. ABC
-
+  - `nip` (wajib): business key pegawai. Permintaan tanpa `nip` mengembalikan `400 Bad Request` dengan `details: [{ "field": "nip", "issue": "..." }]`.
+#### Response (`200 OK`)
 ```json
 {
-  "status": "success",
-  "periode": "2026-11",
-  "generated_at": "2026-11-23T00:30:12+07:00",
-  "pagination": {
-    "page": 1,
-    "limit": 100,
-    "total_records": 5,
-    "total_pages": 1
+  "nip": "202104015",
+  "nama_pegawai": "Budi Santoso",
+  "jenis_kelamin": "L",
+  "divisi": "Produksi",
+  "jabatan": "Operator Senior",
+  "status_kepegawaian": "Tetap",
+  "tanggal_masuk": "2021-04-01",
+  "status_nikah_awal": "Menikah",
+  "nama_kepala_keluarga": "Budi Santoso",
+  "kartu_keluarga": {
+    "no_kk": "1371051203190004",
+    "nama_kepala_keluarga": "Budi Santoso",
+    "alamat_kk": "Jl. Khatib Sulaiman No. 12",
+    "kelurahan_kecamatan": "Lolong Belanti, Padang Utara",
+    "kota_provinsi": "Padang, Sumatera Barat",
+    "tanggal_terbit_kk": "2019-07-20",
+    "status_verifikasi": "Terverifikasi"
   },
-  "data": [
+  "istri": [
     {
-      "nip": "202104015",
-      "nama_pegawai": "Budi Santoso",
-      "jenis_kelamin": "L",
-      "divisi": "Produksi",
-      "status_tunj_istri": "Ya",
-      "berhak_tunj_istri": true,
-      "anak_total": 3,
-      "anak_berhak": 2,
-      "daftar_anak_berhak": [
-        {
-          "anak_ke": 1,
-          "urutan_prioritas": 1,
-          "nik_anak": "1371051003200001",
-          "nama": "Fajar Pratama"
-        },
-        {
-          "anak_ke": 2,
-          "urutan_prioritas": 2,
-          "nik_anak": "1371052207220003",
-          "nama": "Nadia Putri"
-        }
-      ],
-      "anak_cadangan_count": 1,
-      "golongan_darah_keluarga": ["O", "A", "B", "O"],
-      "catatan_kelayakan": "Aktif; Anak ke-3 status Cadangan"
-    },
-    {
-      "nip": "201902088",
-      "nama_pegawai": "Rina Kartika",
+      "nik_pasangan": "1371055408950002",
+      "nama_lengkap": "Siti Rahmawati",
       "jenis_kelamin": "P",
-      "divisi": "Keuangan",
-      "status_tunj_istri": "Tidak",
-      "berhak_tunj_istri": false,
-      "anak_total": 2,
-      "anak_berhak": 2,
-      "daftar_anak_berhak": [
-        {
-          "anak_ke": 1,
-          "urutan_prioritas": 1,
-          "nik_anak": "1371050101180001",
-          "nama": "Anak 1 Rina"
-        },
-        {
-          "anak_ke": 2,
-          "urutan_prioritas": 2,
-          "nik_anak": "1371050505200002",
-          "nama": "Anak 2 Rina"
-        }
-      ],
-      "anak_cadangan_count": 0,
-      "golongan_darah_keluarga": ["A", "A", "AB"],
-      "catatan_kelayakan": "Cerai Hidup; Hak asuh sah tercatat"
-    },
+      "tempat_tanggal_lahir": "Padang, 14-08-1995",
+      "golongan_darah": "O",
+      "pekerjaan": "Ibu Rumah Tangga",
+      "status_hubungan": "Istri",
+      "no_buku_nikah": "0241/032/VII/2019",
+      "tanggal_menikah": "2019-07-15",
+      "status_perkawinan": "Menikah Aktif",
+      "tanggal_berakhir": null,
+      "status_hidup": "Hidup",
+      "status_verifikasi": "Terverifikasi"
+    }
+  ],
+  "anak": [
     {
-      "nip": "201507102",
-      "nama_pegawai": "Hendra Wijaya",
+      "anak_ke": 1,
+      "nik_anak": "1371051003200001",
+      "nama_lengkap": "Fajar Pratama",
       "jenis_kelamin": "L",
-      "divisi": "Logistik",
-      "status_tunj_istri": "Tidak",
-      "berhak_tunj_istri": false,
-      "anak_total": 2,
-      "anak_berhak": 1,
-      "daftar_anak_berhak": [
-        {
-          "anak_ke": 2,
-          "urutan_prioritas": 1,
-          "nik_anak": "1371051109120002",
-          "nama": "Anak 2 Hendra"
-        }
-      ],
-      "anak_cadangan_count": 0,
-      "golongan_darah_keluarga": ["B", "O"],
-      "catatan_kelayakan": "Istri wafat; Anak 1 >20th (Auto-Cut)"
-    },
-    {
-      "nip": "202401009",
-      "nama_pegawai": "Dedi Pratama",
-      "jenis_kelamin": "L",
-      "divisi": "Transportasi",
-      "status_tunj_istri": "Ya",
-      "berhak_tunj_istri": true,
-      "anak_total": 3,
-      "anak_berhak": 2,
-      "daftar_anak_berhak": [
-        {
-          "anak_ke": 2,
-          "urutan_prioritas": 1,
-          "nik_anak": "1371051404150002",
-          "nama": "Anak 2 Dedi"
-        },
-        {
-          "anak_ke": 3,
-          "urutan_prioritas": 2,
-          "nik_anak": "1371051908190003",
-          "nama": "Anak 3 Dedi"
-        }
-      ],
-      "anak_cadangan_count": 0,
-      "golongan_darah_keluarga": ["AB", "O", "A"],
-      "catatan_kelayakan": "Anak 1 nikah -> Anak 3 Auto-Promosi"
-    },
-    {
-      "nip": "202610044",
-      "nama_pegawai": "Andi Saputra",
-      "jenis_kelamin": "L",
-      "divisi": "Produksi",
-      "status_tunj_istri": "Pending",
-      "berhak_tunj_istri": null,
-      "anak_total": 0,
-      "anak_berhak": 0,
-      "daftar_anak_berhak": [],
-      "anak_cadangan_count": 0,
-      "golongan_darah_keluarga": [],
-      "catatan_kelayakan": "Pegawai baru; hubungi Personalia"
+      "tempat_lahir": "Padang",
+      "tanggal_lahir": "2020-03-10",
+      "golongan_darah": "A",
+      "status_anak": "Kandung",
+      "no_akta_lahir": "1371-LU-01032020-0012",
+      "status_pendidikan": "SD",
+      "status_pernikahan": "Belum Menikah",
+      "status_hidup": "Hidup",
+      "status_verifikasi": "Terverifikasi"
     }
   ]
 }
 ```
+> Hanya anggota keluarga berstatus `Terverifikasi` yang dikembalikan. Pegawai perempuan selalu mengembalikan `"istri": []` dan `nama_kepala_keluarga` = nama pegawai.
 
-### 3.2 Master Detail Anggota Keluarga (Untuk Subsistem Internal Lain)
-
-Menyediakan data detail terverifikasi (pasangan & anak dipisahkan secara relasional, lengkap dengan NIK, No. KK, golongan darah, dan nomor dokumen legal).
-
+### 3.2 Data Lengkap Seluruh Pegawai (Output 2)
+Menyediakan satu baris per pegawai berisi Kartu Keluarga, istri aktif (jika ada), dan daftar anak terverifikasi. Tanpa kolom tunjangan/kelayakan.
 - **Method & Path**: `GET /api/v1/integration/family-master`
 - **Akses**: `penggajian`, subsistem internal terotorisasi, `ADMIN`
-- **Query Parameters**: `nip`, `divisi`, `include_inactive` (default `false`), `page`, `limit`
-
+- **Query Parameters**: `nip` (opsional), `divisi` (opsional), `page` (default `1`), `limit` (default `25`, maks `500`)
 #### Response (`200 OK`)
-
 ```json
 {
   "status": "success",
+  "generated_at": "2026-12-20T09:44:17.027Z",
+  "pagination": { "page": 1, "limit": 25, "total_records": 5, "total_pages": 1 },
   "data": [
     {
       "nip": "202104015",
       "nama_pegawai": "Budi Santoso",
-      "kartu_keluarga": {
-        "no_kk": "1371051203190004",
-        "nama_kepala_keluarga": "Budi Santoso",
-        "alamat_kk": "Jl. Khatib Sulaiman No. 12",
-        "kota_provinsi": "Padang, Sumatera Barat",
-        "tanggal_terbit_kk": "2019-07-20"
-      },
-      "pasangan": [
-        {
-          "nik_pasangan": "1371055408950002",
-          "nama_lengkap": "Siti Rahmawati",
-          "status_hubungan": "Istri",
-          "golongan_darah": "O",
-          "no_buku_nikah": "0241/032/VII/2019",
-          "status_perkawinan": "Menikah Aktif",
-          "status_hidup": "Hidup",
-          "berhak_tunj_istri": true
-        }
-      ],
+      "jenis_kelamin": "L",
+      "divisi": "Produksi",
+      "jabatan": "Operator Senior",
+      "nama_kepala_keluarga": "Budi Santoso",
+      "kartu_keluarga": { "no_kk": "1371051203190004", "status_verifikasi": "Terverifikasi" },
+      "istri": { "nik_pasangan": "1371055408950002", "nama_lengkap": "Siti Rahmawati", "status_perkawinan": "Menikah Aktif" },
       "anak": [
-        {
-          "nik_anak": "1371051003200001",
-          "nama_lengkap": "Fajar Pratama",
-          "anak_ke": 1,
-          "tanggal_lahir": "2020-03-10",
-          "golongan_darah": "A",
-          "status_anak": "Kandung",
-          "no_akta_lahir": "1371-LU-01032020-0012",
-          "status_pernikahan": "Belum Menikah",
-          "status_hidup": "Hidup",
-          "berhak_tunj_anak": true,
-          "urutan_prioritas": 1
-        }
+        { "anak_ke": 1, "nik_anak": "1371051003200001", "nama_lengkap": "Fajar Pratama" }
       ]
     }
   ]
 }
 ```
-
-### 3.3 Health Check Integrasi
-
-- **Method & Path**: `GET /api/v1/integration/health`
-- **Response (`200 OK`)**: `{ "status": "ok", "db": "connected", "storage": "connected", "last_sync_at": "2026-11-23T06:00:05+07:00" }`
-
----
+### 3.3 Ekspor Dokumen Resmi
+Kedua output tersedia sebagai dokumen siap cetak berkop surat resmi PT. ABC. Format: `pdf` (utama), `xlsx`, `csv`, `json`.
+- **Detail per pegawai**: `GET /api/v1/integration/family-detail/export?nip=202104015&format=pdf`
+- **Seluruh pegawai**: `GET /api/v1/integration/family-master/export?format=pdf`
+- **Akses**: service token `penggajian`/subsistem terotorisasi; HRD & Pimpinan juga dapat mengunduh lewat `/api/v1/reports/family/:nip/export` dan `/api/v1/reports/family/export`.
 
 ## 4. Format Error Standar
 
@@ -373,20 +263,18 @@ Semua respons gagal (`4xx` / `5xx`) mengikuti format seragam berikut:
 
 Jika Sub-Sistem Penggajian atau subsistem lain berada pada klaster PostgreSQL internal yang sama, integrasi dapat langsung membaca dua _view_ menggunakan akun database khusus **`ro_integration`** (`SELECT` only):
 
-1. **`v_rekap_kelayakan_tunjangan`**
-   Kolom: `nip`, `nama_pegawai`, `jenis_kelamin`, `divisi`, `status_tunj_istri`, `berhak_tunj_istri`, `anak_total`, `anak_berhak`, `golongan_darah_keluarga`, `catatan_kelayakan`, `updated_at`.
-2. **`v_master_detail_keluarga`**
-   Kolom: `nip`, `no_kk`, `tipe_anggota` (`PASANGAN`/`ANAK`), `nik`, `nama_lengkap`, `hubungan`, `tanggal_lahir`, `golongan_darah`, `nomor_dokumen_legal`, `status_hidup`, `status_pernikahan`, `berhak_tunjangan`, `urutan_prioritas`.
-
+1. **`v_master_detail_keluarga`**
+   Kolom: `nip`, `nama_pegawai`, `jenis_kelamin_pegawai`, `nama_kepala_keluarga` (= nama pegawai), `no_kk`, `tipe_anggota` (`PASANGAN`/`ANAK`), `nik`, `nama_lengkap`, `hubungan`, `anak_ke`, `tanggal_lahir`, `golongan_darah`, `nomor_dokumen_legal`, `status_hidup`, `status_pernikahan`, `status_verifikasi`.
+   Hanya anggota `Terverifikasi`; baris pasangan hanya berasal dari pegawai laki-laki.
+2. **`v_data_keluarga_pegawai`**
+   Kolom: `nip`, `nama_pegawai`, `jenis_kelamin`, `divisi`, `jabatan`, `no_kk`, `nama_kepala_keluarga`, `alamat_kk`, `kota_provinsi`, `nik_istri`, `nama_istri`, `jumlah_anak`, `daftar_anak` (JSONB), `updated_at`. Satu baris per pegawai.
 ```sql
--- Contoh kueri oleh Sub-Sistem Penggajian sebelum hitung gaji bulanan
-SELECT nip, nama_pegawai, status_tunj_istri, berhak_tunj_istri, anak_berhak, catatan_kelayakan
-FROM v_rekap_kelayakan_tunjangan
+-- Contoh kueri oleh Sub-Sistem Penggajian (data mentah; kelayakan dihitung di subsistem pemanggil)
+SELECT nip, nama_pegawai, nama_kepala_keluarga, nik_istri, nama_istri, jumlah_anak, daftar_anak
+FROM v_data_keluarga_pegawai
 WHERE divisi = 'Produksi'
 ORDER BY nip;
 ```
-
----
 
 ## 6. Checklist Kesepakatan Antar-Tim (Sign-Off Pra-Implementasi)
 
@@ -394,5 +282,5 @@ Sebelum masuk ke sprint integrasi, pastikan hal berikut disepakati bersama tim S
 
 - [ ] Format `nip` seragam di seluruh 7 subsistem sebagai kunci pemersatu.
 - [ ] Daftar nilai baku `divisi`, `status_kepegawaian`, dan `status_nikah_awal` telah disepakati.
-- [ ] Waktu eksekusi _sync_ harian (`06:00 WIB`) dan tanggal _cut-off_ penarikan rekap penggajian bulanan telah ditetapkan.
+- [ ] Waktu eksekusi _sync_ harian (`06:00 WIB`) dan jadwal penarikan dua output data keluarga telah ditetapkan.
 - [ ] Mekanisme penerbitan & rotasi `SERVICE_TOKEN` (atau kredensial `ro_integration`) telah ditentukan bersama Admin Sistem.
